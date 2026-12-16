@@ -1,0 +1,184 @@
+#!/bin/bash
+# Gestion des onglets du terminal web (appelé par les raccourcis de /etc/tmux.conf).
+#   onglets fermer <onglet> <client>     : fermer, en demandant quoi faire si une commande tourne
+#   onglets masquer <onglet>             : garder l'onglet en arrière-plan (sa commande continue)
+#   onglets menu-fond <client>           : liste des onglets en arrière-plan, pour en rouvrir un
+#   onglets restaurer <onglet>           : ramener un onglet d'arrière-plan
+#   onglets menu-onglet <onglet> <client>: menu du clic droit sur un onglet
+#   onglets compter                      : met à jour le compteur de la barre d'onglets
+#   onglets fin <code> <durée> <commande> : fin d'une longue commande (repère ✓/✗ + notification)
+#   onglets lancer <nom> <commande>      : lance une commande dans un onglet en arrière-plan
+#                                          (utilisé par les automatisations de Home Assistant)
+set -u
+WEB=web
+FOND=arriere-plan
+OUTIL=/usr/bin/onglets
+
+# Vrai si l'onglet n'exécute rien d'autre que son shell (rien à perdre en le fermant)
+au_repos() {
+  local cmd
+  while read -r cmd; do
+    case "$cmd" in bash|sh|dash|zsh|fish|"") ;; *) return 1 ;; esac
+  done < <(tmux list-panes -t "$1" -F '#{pane_current_command}')
+  return 0
+}
+
+duree_lisible() {
+  local s=$1
+  if [ "$s" -ge 3600 ]; then printf '%d h %02d min' $((s / 3600)) $((s % 3600 / 60))
+  elif [ "$s" -ge 60 ]; then printf '%d min %02d s' $((s / 60)) $((s % 60))
+  else printf '%d s' "$s"; fi
+}
+
+# Notification Home Assistant (+ service de notification choisi dans les options, s'il y en a un)
+notifier() {
+  local code="$1" duree="$2" cmd="$3" onglet="$4" titre message corps service
+  [ -r /etc/linux-debian/reglages.sh ] && . /etc/linux-debian/reglages.sh
+  if [ -z "${SUPERVISOR_TOKEN:-}" ] && [ -r /etc/profile.d/homeassistant.sh ]; then
+    . /etc/profile.d/homeassistant.sh
+  fi
+  [ -n "${SUPERVISOR_TOKEN:-}" ] || return 0
+  [ "${#cmd}" -gt 80 ] && cmd="${cmd:0:77}…"
+  if [ "$code" = 0 ]; then titre="Debian : commande terminée ✓"
+  else titre="Debian : commande en échec ✗ (code $code)"; fi
+  message="« $cmd » dans l'onglet « $onglet » — $(duree_lisible "$duree")"
+  corps=$(jq -nc --arg t "$titre" --arg m "$message" '{title: $t, message: $m, notification_id: "debian_commande"}')
+  curl -fsS -m 10 -X POST -H "Authorization: Bearer $SUPERVISOR_TOKEN" -H "Content-Type: application/json" \
+    -d "$corps" "http://supervisor/core/api/services/persistent_notification/create" >/dev/null || true
+  service="${LD_NOTIFIER:-}"
+  if [[ "$service" =~ ^notify\.[a-z0-9_]+$ ]]; then
+    corps=$(jq -nc --arg t "$titre" --arg m "$message" '{title: $t, message: $m}')
+    curl -fsS -m 10 -X POST -H "Authorization: Bearer $SUPERVISOR_TOKEN" -H "Content-Type: application/json" \
+      -d "$corps" "http://supervisor/core/api/services/notify/${service#notify.}" >/dev/null || true
+  fi
+}
+
+# Appelé par le shell à la fin d'une longue commande (voir /etc/linux-debian/bashrc.sh)
+fin() {
+  local code="$1" duree="$2" cmd="$3" session actif attache nom
+  [ -n "${TMUX_PANE:-}" ] || return 0
+  read -r session actif attache nom < <(tmux display -p -t "$TMUX_PANE" \
+    '#{session_name} #{window_active} #{session_attached} #{window_name}') || return 0
+  # Onglet sous les yeux : rien à signaler
+  if [ "$session" = "$WEB" ] && [ "$actif" = 1 ] && [ "$attache" != 0 ]; then return 0; fi
+  tmux set -w -t "$TMUX_PANE" @fini "$([ "$code" = 0 ] && echo ok || echo erreur)"
+  tmux refresh-client -S 2>/dev/null || true
+  notifier "$code" "$duree" "$cmd" "$nom"
+}
+
+# Lance une commande dans un nouvel onglet en arrière-plan (automatisations Home Assistant)
+lancer() {
+  local nom="$1" cmd="$2" attente=""
+  if ! tmux has-session -t "=$FOND" 2>/dev/null; then
+    attente=$(tmux new-session -d -P -F '#{window_id}' -s "$FOND" -c "$HOME")
+  fi
+  tmux new-window -d -t "=$FOND:" -n "$nom" -c "$HOME" "$OUTIL executer $(printf '%q' "$cmd")"
+  [ -n "$attente" ] && tmux kill-window -t "$attente"
+  compter
+}
+
+# Exécute la commande dans l'onglet, signale la fin, puis laisse un shell ouvert
+executer() {
+  local cmd="$1" debut=$EPOCHSECONDS code duree nom
+  printf '\e[1;36m▶ %s\e[0m   (lancée par Home Assistant le %s)\n\n' "$cmd" "$(date '+%d/%m à %H:%M')"
+  bash -lc "$cmd"; code=$?
+  duree=$(( EPOCHSECONDS - debut ))
+  nom=$(tmux display -p -t "${TMUX_PANE:-}" '#{window_name}' 2>/dev/null || echo auto)
+  tmux set -w -t "${TMUX_PANE:-}" @fini "$([ "$code" = 0 ] && echo ok || echo erreur)" 2>/dev/null || true
+  notifier "$code" "$duree" "$cmd" "$nom"
+  printf '\n\e[1;%sm■ Terminé (code %s) en %s\e[0m\n' "$([ "$code" = 0 ] && echo 32 || echo 31)" "$code" "$(duree_lisible "$duree")"
+  exec bash -l
+}
+
+compter() {
+  local n=0
+  if tmux has-session -t "=$FOND" 2>/dev/null; then
+    n=$(tmux list-windows -t "=$FOND" | wc -l)
+  fi
+  tmux set -g @masques "$n"
+  tmux refresh-client -S 2>/dev/null || true
+}
+
+fermer() {
+  local w="$1" c="$2"
+  if au_repos "$w"; then
+    tmux kill-window -t "$w"
+    return
+  fi
+  tmux display-menu -O -M -c "$c" -t "$w" -x C -y C \
+    -T "#[align=centre] Fermer l'onglet « #{window_name} » " \
+    "Garder « #{pane_current_command} » en arrière-plan" g "run-shell -b '$OUTIL masquer $w'" \
+    "Arrêter « #{pane_current_command} » et fermer l'onglet" a "kill-window -t $w" \
+    "" \
+    "Annuler" q ""
+}
+
+masquer() {
+  local w="$1" attente=""
+  # Toujours garder au moins un onglet visible
+  if [ "$(tmux display -p -t "$w" '#{session_windows}')" -le 1 ]; then
+    tmux new-window -d -t "=$WEB:" -c "$HOME"
+  fi
+  if ! tmux has-session -t "=$FOND" 2>/dev/null; then
+    attente=$(tmux new-session -d -P -F '#{window_id}' -s "$FOND" -c "$HOME")
+  fi
+  tmux move-window -d -s "$w" -t "=$FOND:"
+  [ -n "$attente" ] && tmux kill-window -t "$attente"
+  compter
+  tmux display-message "Onglet gardé en arrière-plan (Alt+b ou clic sur ⏸ pour le retrouver)"
+}
+
+restaurer() {
+  local w="$1"
+  tmux move-window -s "$w" -t "=$WEB:"
+  tmux select-window -t "$w"
+  compter
+}
+
+menu_fond() {
+  local c="$1" id nom cmd etat i=0
+  local args=()
+  if tmux has-session -t "=$FOND" 2>/dev/null; then
+    while read -r id fini cmd nom; do
+      i=$((i + 1))
+      case "$cmd" in
+        bash|sh|dash|zsh|fish|"")
+          case "$fini" in ok) etat="terminé ✓" ;; erreur) etat="erreur ✗" ;; *) etat="terminé" ;; esac ;;
+        *) etat="$cmd en cours" ;;
+      esac
+      args+=("${nom//#/##}  ($etat)" "$((i % 10))" "run-shell -b '$OUTIL restaurer $id'")
+    done < <(tmux list-windows -t "=$FOND" -F '#{window_id} #{?@fini,#{@fini},-} #{pane_current_command} #{window_name}')
+  fi
+  if [ "${#args[@]}" -eq 0 ]; then
+    tmux display-message -c "$c" "Aucun onglet en arrière-plan"
+    return
+  fi
+  tmux display-menu -O -M -c "$c" -x C -y C -T "#[align=centre] Onglets en arrière-plan " "${args[@]}" "" "Annuler" q ""
+}
+
+menu_onglet() {
+  local w="$1" c="$2"
+  tmux display-menu -O -M -c "$c" -t "$w" -x W -y S -T "#[align=centre] #{window_name} " \
+    "Aller à cet onglet" a "select-window -t $w" \
+    "Renommer…" r "command-prompt -I '#{window_name}' -p 'Nouveau nom :' 'rename-window -t $w -- \"%%\"'" \
+    "Fermer…" f "run-shell -b '$OUTIL fermer $w $c'" \
+    "" \
+    "Partager l'écran côte à côte" v "split-window -h -t $w -c '#{pane_current_path}'" \
+    "Partager l'écran haut / bas" h "split-window -v -t $w -c '#{pane_current_path}'" \
+    "" \
+    "Nouvel onglet" n "new-window -c '$HOME'" \
+    "Onglets en arrière-plan…" b "run-shell -b '$OUTIL menu-fond $c'"
+}
+
+case "${1:-}" in
+  fermer)      fermer "$2" "$3" ;;
+  masquer)     masquer "$2" ;;
+  restaurer)   restaurer "$2" ;;
+  menu-fond)   menu_fond "$2" ;;
+  menu-onglet) menu_onglet "$2" "$3" ;;
+  compter)     compter ;;
+  fin)         fin "$2" "$3" "$4" ;;
+  lancer)      lancer "$2" "$3" ;;
+  executer)    executer "$2" ;;
+  *) echo "Utilisation : onglets fermer|masquer|restaurer|menu-fond|menu-onglet|compter|fin|lancer|executer …" >&2; exit 1 ;;
+esac

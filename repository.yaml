@@ -1,0 +1,5 @@
+# Dépôt d'add-ons Home Assistant
+# Remplace mylan52 et ha-addons avant de publier.
+name: "Add-ons de mylan52"
+url: "https://github.com/mylan52/ha-addons"
+maintainer: "mylan52"

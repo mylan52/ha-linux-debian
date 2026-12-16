@@ -1,0 +1,6 @@
+# Complétion de la commande « projet » avec les dossiers de ~/projets
+_projet() {
+  local IFS=$'\n'
+  COMPREPLY=($(compgen -W "$(ls -1 "$HOME/projets" 2>/dev/null)" -- "${COMP_WORDS[COMP_CWORD]}"))
+}
+complete -F _projet projet

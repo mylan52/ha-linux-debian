@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Debian</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1e1e1e; overflow: hidden; }
+  #barre { height: 32px; display: flex; align-items: stretch; gap: 2px; padding: 0 8px;
+           background: #181818; border-bottom: 1px solid #2b2b2b;
+           font: 13px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  #barre button { background: none; border: 0; border-bottom: 2px solid transparent; color: #9d9d9d;
+                  font: inherit; padding: 0 14px; cursor: pointer; }
+  #barre button:hover { color: #e0e0e0; }
+  #barre button.actif { color: #ffffff; border-bottom-color: #2f81f7; }
+  #barre button[hidden] { display: none; }
+  iframe { position: absolute; top: 33px; left: 0; width: 100%; height: calc(100% - 33px);
+           border: 0; visibility: hidden; }
+  iframe.actif { visibility: visible; }
+</style>
+</head>
+<body>
+<div id="barre">
+  <button id="b-terminal" data-vue="terminal" class="actif">Terminal</button>
+  <button id="b-code" data-vue="code" hidden>Éditeur de code</button>
+</div>
+<iframe id="terminal" src="terminal/" class="actif" title="Terminal"></iframe>
+<iframe id="code" title="Éditeur de code"></iframe>
+<script>
+  // Mémorise la dernière vue (sans erreur si le stockage du navigateur est indisponible)
+  const lire = () => { try { return localStorage.getItem("debian-vue"); } catch (e) { return null; } };
+  const ecrire = (v) => { try { localStorage.setItem("debian-vue", v); } catch (e) {} };
+
+  function afficher(vue) {
+    const cadre = document.getElementById(vue);
+    if (vue === "code" && !cadre.src) cadre.src = "code/";   // l'éditeur ne se charge qu'à la première ouverture
+    for (const id of ["terminal", "code"]) {
+      document.getElementById(id).classList.toggle("actif", id === vue);
+      document.getElementById("b-" + id).classList.toggle("actif", id === vue);
+    }
+    ecrire(vue);
+    setTimeout(() => { try { cadre.contentWindow.focus(); } catch (e) {} }, 50);
+  }
+
+  document.querySelectorAll("#barre button").forEach(b => b.addEventListener("click", () => afficher(b.dataset.vue)));
+
+  // L'onglet « Éditeur de code » n'apparaît que si l'éditeur est activé dans les options
+  fetch("code/healthz", { cache: "no-store" })
+    .then(r => { if (r.ok) { document.getElementById("b-code").hidden = false; if (lire() === "code") afficher("code"); } })
+    .catch(() => {});
+</script>
+</body>
+</html>
