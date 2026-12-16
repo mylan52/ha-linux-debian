@@ -1,8 +1,8 @@
 name: "Linux Debian"
-version: "1.6.0"
+version: "1.7.0"
 slug: "linux_debian"
-description: "Une Debian 12 complète et permanente à côté de Home Assistant : SSH, sudo, apt, git, python… avec accès à la configuration et à l'API de Home Assistant."
-url: "https://www.debian.org/"
+description: "A full, persistent Debian 12 next to Home Assistant: tabbed terminal, VS Code, SSH, sudo, apt, git, Python, Node.js, with access to the Home Assistant configuration and API."
+url: "https://github.com/mylan52/ha-linux-debian"
 arch:
   - aarch64
   - amd64
@@ -16,7 +16,7 @@ boot: auto
 ports:
   22/tcp: 2222
 ports_description:
-  22/tcp: "SSH de la Debian (ssh utilisateur@<adresse de Home Assistant> -p 2222)"
+  22/tcp: "Debian SSH (ssh user@<Home Assistant address> -p 2222)"
 map:
   - homeassistant_config:rw
   - share:rw
@@ -27,7 +27,7 @@ hassio_api: true
 hassio_role: manager
 homeassistant_api: true
 backup: hot
-# Dossiers lourds qui se recréent tout seuls : exclus des sauvegardes de Home Assistant
+# Heavy folders that rebuild themselves: excluded from Home Assistant backups
 backup_exclude:
   - "node_modules"
   - ".venv"
@@ -38,14 +38,15 @@ backup_exclude:
   - ".npm"
   - ".local/share/code-server/logs"
   - ".local/share/code-server/CachedExtensionVSIXs"
-# Commandes envoyées par les automatisations (service hassio.addon_stdin)
+# Commands sent by automations (action hassio.addon_stdin)
 stdin: true
 options:
-  utilisateur: "utilisateur"
+  utilisateur: "user"
   mot_de_passe: ""
   cles_ssh: []
   paquets: []
-  fuseau_horaire: "Europe/Paris"
+  fuseau_horaire: ""
+  langue: ""
   editeur_code: true
   notification_apres_secondes: 60
   service_notification: ""
@@ -57,7 +58,8 @@ schema:
     - "str"
   paquets:
     - "str"
-  fuseau_horaire: "str"
+  fuseau_horaire: "str?"
+  langue: "match(^([a-z]{2}(-[A-Za-z]{2,4})?)?$)?"
   editeur_code: "bool"
   notification_apres_secondes: "int(10,86400)"
   service_notification: "str?"

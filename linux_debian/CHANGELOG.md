@@ -1,31 +1,39 @@
-# Journal des changements
+# Changelog
+
+## 1.7.0
+- **International**: the app follows the language and the time zone of Home Assistant (terminal, code editor,
+  menus, notifications, messages), with new **Language** and **Time zone** options to override them.
+  Menus and messages exist in English and French; the code editor uses the official VS Code language packs.
+- Projects folder renamed `~/projects` (an existing `~/projets` is moved, and kept as a link).
+  `project` command (`projet` still works). Start-up script: `~/startup.sh` (`~/demarrage.sh` still works).
+- Sensors renamed: `sensor.debian_cpu`, `sensor.debian_memory`, `sensor.debian_background_tabs`, `sensor.debian_running_commands`.
+- Commands from automations: `name` / `command` keys (`nom` / `commande` still work).
+- Clear names and descriptions for every configuration option (English and French).
+- `config-github`: no more false warning when the SSH key has a passphrase.
+- Code editor pinned to code-server 4.131 (matching language packs). Icon and logo.
 
 ## 1.6.0
-- Éditeur de code en français (version 4.131, avec le pack de langue correspondant).
-- Icône et logo.
-- Éditeur de code VS Code dans le navigateur (onglet « Éditeur de code »), en français.
-- Notification (Home Assistant et téléphone) et repère ✓ / ✗ quand une longue commande se termine hors de vue.
-- Écran partagé (`Alt+v`, `Alt+h`).
-- Commande `config-github` (git, clé SSH, connexion de `gh`).
-- Node.js LTS, `uv` et GitHub CLI installés ; branche git dans l'invite de commande.
-- Capteurs dans Home Assistant (processeur, mémoire, onglets, commandes en cours).
-- Commandes lancées depuis les automatisations (`hassio.addon_stdin`).
-- Sauvegardes allégées (`node_modules`, `.venv`, caches exclus).
+- VS Code editor in the browser ("Code editor" tab).
+- Notification (Home Assistant and phone) and ✓ / ✗ mark when a long command finishes out of sight.
+- Split screen (`Alt+v`, `Alt+h`).
+- `config-github` command (git, SSH key, `gh` login).
+- Node.js LTS, `uv` and GitHub CLI installed; git branch in the prompt.
+- Sensors in Home Assistant (CPU, memory, tabs, running commands).
+- Commands started from automations (`hassio.addon_stdin`).
+- Lighter backups (`node_modules`, `.venv`, caches excluded).
 
-## 1.5.0-beta.4
-- Menus pilotables à la souris (tmux 3.5).
+## 1.5.0
+- Menus usable with the mouse (tmux 3.5).
+- Closing a tab offers to keep its command running in the background, or to stop it.
 
-## 1.5.0-beta
-- Fermeture d'onglet avec choix : garder la commande en arrière-plan ou l'arrêter.
+## 1.4.0
+- Terminal tabs, one per project.
 
-## 1.4.x
-- Onglets du terminal, commande `projet`.
+## 1.3.0
+- ttyd web terminal, display fixed inside Home Assistant.
 
-## 1.3.x
-- Terminal web ttyd, affichage corrigé dans Home Assistant.
-
-## 1.2.x
-- Paquets installés et `/usr/local`, `/opt` conservés aux mises à jour ; pages de manuel en français.
+## 1.2.0
+- Installed packages, `/usr/local` and `/opt` kept across updates; man pages.
 
 ## 1.0.0
-- Première version : Debian 12, SSH, `sudo`, accès à Home Assistant.
+- First version: Debian 12, SSH, `sudo`, access to Home Assistant.

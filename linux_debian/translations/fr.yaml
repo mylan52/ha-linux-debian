@@ -1,0 +1,33 @@
+configuration:
+  utilisateur:
+    name: Nom d'utilisateur
+    description: Votre compte Linux dans la Debian (lettres minuscules, chiffres, « - » et « _ »).
+  mot_de_passe:
+    name: Mot de passe SSH
+    description: Pour se connecter en SSH. Facultatif si vous ajoutez une clé SSH (recommandé).
+  cles_ssh:
+    name: Clés SSH autorisées
+    description: Vos clés publiques SSH (contenu de id_ed25519.pub), une par ligne.
+  paquets:
+    name: Paquets à installer
+    description: Paquets apt installés automatiquement à chaque démarrage (ex. ffmpeg).
+  fuseau_horaire:
+    name: Fuseau horaire
+    description: Laissez vide pour utiliser celui de Home Assistant. Sinon, par exemple Europe/Paris.
+  langue:
+    name: Langue
+    description: Laissez vide pour utiliser celle de Home Assistant. Sinon, un code de langue (en, fr, de…).
+  editeur_code:
+    name: Éditeur de code (VS Code)
+    description: Ajoute l'onglet « Éditeur de code » dans le navigateur (environ 200 Mo de mémoire).
+  notification_apres_secondes:
+    name: Notifier les commandes de plus de (secondes)
+    description: Prévient à la fin d'une commande plus longue que cette durée, si vous ne regardez pas son onglet.
+  service_notification:
+    name: Service de notification (facultatif)
+    description: En plus de la notification de Home Assistant, par exemple notify.mobile_app_mon_telephone.
+  capteurs:
+    name: Capteurs dans Home Assistant
+    description: Publie l'utilisation du processeur, de la mémoire et l'état des onglets.
+network:
+  22/tcp: Port SSH de la Debian (ssh utilisateur@adresse-de-home-assistant -p 2222)

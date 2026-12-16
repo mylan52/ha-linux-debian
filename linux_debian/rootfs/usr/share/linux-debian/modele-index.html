@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" translate="no">
+<html lang="__LANG__" translate="no">
 <head>
 <meta charset="utf-8">
 <meta name="google" content="notranslate">
@@ -22,19 +22,19 @@
 </head>
 <body>
 <div id="barre">
-  <button id="b-terminal" data-vue="terminal" class="actif">Terminal</button>
-  <button id="b-code" data-vue="code" hidden>Éditeur de code</button>
+  <button id="b-terminal" data-vue="terminal" class="actif">__TERMINAL__</button>
+  <button id="b-code" data-vue="code" hidden>__EDITEUR__</button>
 </div>
-<iframe id="terminal" src="terminal/" class="actif" title="Terminal"></iframe>
-<iframe id="code" title="Éditeur de code"></iframe>
+<iframe id="terminal" src="terminal/" class="actif" title="__TERMINAL__"></iframe>
+<iframe id="code" title="__EDITEUR__"></iframe>
 <script>
-  // Mémorise la dernière vue (sans erreur si le stockage du navigateur est indisponible)
+  // Remembers the last view (no error if browser storage is unavailable)
   const lire = () => { try { return localStorage.getItem("debian-vue"); } catch (e) { return null; } };
   const ecrire = (v) => { try { localStorage.setItem("debian-vue", v); } catch (e) {} };
 
   function afficher(vue) {
     const cadre = document.getElementById(vue);
-    if (vue === "code" && !cadre.src) cadre.src = "code/";   // l'éditeur ne se charge qu'à la première ouverture
+    if (vue === "code" && !cadre.src) cadre.src = "code/";   // the editor only loads when first opened
     for (const id of ["terminal", "code"]) {
       document.getElementById(id).classList.toggle("actif", id === vue);
       document.getElementById("b-" + id).classList.toggle("actif", id === vue);
@@ -45,7 +45,7 @@
 
   document.querySelectorAll("#barre button").forEach(b => b.addEventListener("click", () => afficher(b.dataset.vue)));
 
-  // L'onglet « Éditeur de code » n'apparaît que si l'éditeur est activé dans les options
+  // The editor tab only appears when the editor is enabled in the options
   fetch("code/healthz", { cache: "no-store" })
     .then(r => { if (r.ok) { document.getElementById("b-code").hidden = false; if (lire() === "code") afficher("code"); } })
     .catch(() => {});

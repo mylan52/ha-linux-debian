@@ -1,10 +1,11 @@
-# Linux Debian (add-on Home Assistant)
+# Linux Debian (Home Assistant app)
 
-Une Debian 12 complète, permanente et avec tous les droits, à côté de Home Assistant :
+A full, persistent Debian 12 next to Home Assistant, with every right:
 
-- terminal dans la barre latérale, avec un onglet par projet (les commandes continuent quand on ferme la page) ;
-- éditeur VS Code dans le navigateur ;
-- SSH, `sudo`, `apt`, git, Python (`uv`), Node.js, GitHub CLI ;
-- notifications à la fin des longues commandes, capteurs, commandes lancées par les automatisations.
+- terminal in the sidebar, with one tab per project (commands keep running when the page is closed);
+- VS Code editor in the browser;
+- SSH, `sudo`, `apt`, git, Python (`uv`), Node.js, GitHub CLI;
+- notifications when long commands finish, sensors, commands started by automations;
+- same language and time zone as Home Assistant.
 
-Voir l'onglet **Documentation** de l'add-on pour tous les détails.
+See the **Documentation** tab of the app for every detail.

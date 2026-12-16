@@ -9,7 +9,7 @@ export NPM_CONFIG_PREFIX="$HOME/.npm-global"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH" ;; esac
 export PATH
 
-# Invite de commande avec la branche git : mylan@debian:~/projets/loto (main *)$
+# Prompt with the git branch: user@debian:~/projects/demo (main *)$
 if [ -r /usr/lib/git-core/git-sh-prompt ]; then
   . /usr/lib/git-core/git-sh-prompt
   GIT_PS1_SHOWDIRTYSTATE=1

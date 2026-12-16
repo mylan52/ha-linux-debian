@@ -1,23 +1,24 @@
 #!/bin/bash
-# config-github : prépare git et GitHub en une fois
-#   - ton nom et ton e-mail pour les commits
-#   - une clé SSH (~/.ssh/id_ed25519) pour cloner et pousser sans mot de passe
-#   - (au choix) la connexion de l'outil « gh » à ton compte GitHub
+# config-github: sets up git and GitHub in one go
+#   - your name and e-mail for commits
+#   - an SSH key (~/.ssh/id_ed25519) to clone and push without a password
+#   - (optional) connects the "gh" tool to your GitHub account
 set -euo pipefail
+. /usr/share/linux-debian/textes.sh
 
 question() { local rep; read -rp "$1" rep; printf '%s' "$rep"; }
 
-echo "=== Configuration de git et GitHub ==="
+echo "$T_GH_TITRE"
 echo
 
 nom=$(git config --global user.name || true)
 email=$(git config --global user.email || true)
 if [ -z "$nom" ]; then
-  nom=$(question "Ton nom (affiché dans tes commits) : ")
+  nom=$(question "$T_GH_NOM")
   [ -n "$nom" ] && git config --global user.name "$nom"
 fi
 if [ -z "$email" ]; then
-  email=$(question "Ton e-mail GitHub : ")
+  email=$(question "$T_GH_EMAIL")
   [ -n "$email" ] && git config --global user.email "$email"
 fi
 git config --global init.defaultBranch main
@@ -28,39 +29,39 @@ echo
 
 mkdir -p ~/.ssh && chmod 700 ~/.ssh
 if [ ! -f ~/.ssh/id_ed25519 ]; then
-  echo "Création de ta clé SSH. Tu peux lui donner une phrase de passe, ou appuyer sur Entrée pour ne pas en mettre."
+  echo "$T_GH_CREATION_CLE"
   ssh-keygen -t ed25519 -C "${email:-$(whoami)@debian}" -f ~/.ssh/id_ed25519
 else
-  echo "✓ Clé SSH déjà présente (~/.ssh/id_ed25519)"
+  echo "$T_GH_CLE_PRESENTE"
 fi
 if ! grep -q '^github.com ' ~/.ssh/known_hosts 2>/dev/null; then
   ssh-keyscan -t ed25519,rsa github.com 2>/dev/null >> ~/.ssh/known_hosts
 fi
 echo
-echo "Ta clé publique :"
+echo "$T_GH_CLE_PUBLIQUE"
 echo
 cat ~/.ssh/id_ed25519.pub
 echo
 
 if gh auth status >/dev/null 2>&1; then
-  echo "✓ gh est déjà connecté à GitHub"
+  echo "$T_GH_DEJA_CONNECTE"
 else
-  rep=$(question "Connecter maintenant gh à ton compte GitHub (il pourra ajouter la clé pour toi) ? [o/N] ")
-  if [[ "$rep" =~ ^[oOyY] ]]; then
+  rep=$(question "$T_GH_QUESTION")
+  if [[ "$rep" =~ $T_GH_OUI ]]; then
     gh auth login --hostname github.com --git-protocol ssh --web
   else
-    echo "Pour ajouter la clé à la main : https://github.com/settings/ssh/new (colle la clé ci-dessus)."
+    echo "$T_GH_A_LA_MAIN"
   fi
 fi
 echo
 
-echo "Test de la connexion SSH à GitHub…"
+echo "$T_GH_TEST"
 cle=$(cut -d' ' -f1,2 ~/.ssh/id_ed25519.pub)
 if ssh -o BatchMode=yes -T git@github.com 2>&1 | grep -q "successfully authenticated"; then
-  echo "✓ Connexion à GitHub réussie : tu peux faire « git clone git@github.com:compte/depot.git »"
+  echo "$T_GH_REUSSI"
 elif gh auth status >/dev/null 2>&1 && gh api user/keys --jq '.[].key' 2>/dev/null | grep -qF "$cle"; then
-  # Clé protégée par une phrase de passe : le test automatique ne peut pas la demander
-  echo "✓ Ta clé est bien enregistrée sur GitHub. Sa phrase de passe te sera demandée à chaque envoi (git push)."
+  # Key protected by a passphrase: the automatic test cannot ask for it
+  echo "$T_GH_PHRASE"
 else
-  echo "✗ GitHub ne reconnaît pas encore ta clé. Ajoute-la sur https://github.com/settings/ssh/new puis relance config-github."
+  echo "$T_GH_ECHEC"
 fi

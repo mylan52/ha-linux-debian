@@ -1,141 +1,144 @@
 # Linux Debian
 
-Une Debian 12 complète qui tourne en permanence à côté de Home Assistant, avec un terminal
-dans la barre latérale (« Debian ») et un accès SSH.
+A full Debian 12 that runs permanently next to Home Assistant, with a terminal in the sidebar ("Debian"),
+a code editor and SSH access. 🇫🇷 [Documentation en français](https://github.com/mylan52/ha-linux-debian/blob/main/linux_debian/DOCS.fr.md)
 
-## Première configuration
+## First setup
 
-Dans l'onglet **Configuration** de l'add-on :
+In the **Configuration** tab of the app:
 
-- **utilisateur** : ton nom d'utilisateur Linux (par défaut `utilisateur`).
-- **mot_de_passe** : le mot de passe pour te connecter en SSH (facultatif si tu ajoutes une clé).
-- **cles_ssh** : tes clés publiques SSH (le contenu de `id_ed25519.pub`), une par ligne. Recommandé.
-- **paquets** : des paquets `apt` à installer automatiquement à chaque démarrage, par exemple `nodejs`, `npm`, `ffmpeg`.
-- **fuseau_horaire** : par exemple `Europe/Paris`.
-- **editeur_code** : active l'éditeur VS Code dans le navigateur (onglet « Éditeur de code »). Environ 200 Mo de mémoire.
-- **notification_apres_secondes** : durée minimale d'une commande pour être prévenu de sa fin (60 par défaut).
-- **service_notification** : en plus de la notification Home Assistant, un service de notification, par exemple `notify.mobile_app_mon_telephone`.
-- **capteurs** : publie des capteurs dans Home Assistant (processeur, mémoire, onglets en arrière-plan, commandes en cours).
+- **Username**: your Linux username (`user` by default).
+- **SSH password**: the password to log in over SSH (optional if you add a key).
+- **Authorized SSH keys**: your public SSH keys (the content of `id_ed25519.pub`), one per line. Recommended.
+- **Packages to install**: `apt` packages installed automatically at every start, e.g. `ffmpeg`.
+- **Time zone**: leave empty to use the one of Home Assistant, otherwise e.g. `America/New_York`.
+- **Language**: leave empty to use the one of Home Assistant, otherwise a language code (`en`, `fr`, `de`…).
+  It sets the language of the terminal (dates, messages, man pages), of the code editor and of the menus.
+  The menus and messages of the app exist in English and French; other languages get English menus.
+- **Code editor (VS Code)**: turns on the VS Code editor in the browser ("Code editor" tab). About 200 MB of memory.
+- **Notify commands longer than (seconds)**: minimum duration of a command for you to be told when it finishes (60 by default).
+- **Notification service**: on top of the Home Assistant notification, a notification service, e.g. `notify.mobile_app_my_phone`.
+- **Sensors in Home Assistant**: publishes sensors in Home Assistant (CPU, memory, background tabs, running commands).
 
-Puis **Démarrer**. Tout s'ouvre depuis la barre latérale (« Debian ») : un onglet **Terminal** et un onglet **Éditeur de code**. En SSH :
+Then **Start**. Everything opens from the sidebar ("Debian"): a **Terminal** tab and a **Code editor** tab. Over SSH:
 
-    ssh <utilisateur>@<adresse de Home Assistant> -p 2222
+    ssh <username>@<Home Assistant address> -p 2222
 
-Tu as tous les droits dans la Debian avec `sudo` (sans mot de passe) ; `sudo -i` ouvre une session root.
+You have every right in Debian with `sudo` (no password); `sudo -i` opens a root session.
 
-## Ce qui est conservé
+## What is kept
 
-Tout ce qui suit survit aux redémarrages et aux mises à jour de l'add-on, et fait partie des
-sauvegardes de Home Assistant :
+All of the following survives restarts and updates of the app, and is part of Home Assistant backups:
 
-- ton dossier personnel `~` (projets dans `~/projets`, environnements Python, crontab…) ;
-- `/usr/local` et `/opt` ;
-- les extensions et réglages de l'éditeur de code ;
-- les paquets installés à la main avec `sudo apt install` (ils sont notés et réinstallés automatiquement).
+- your home folder `~` (projects in `~/projects`, Python environments, crontab…);
+- `/usr/local` and `/opt`;
+- the extensions and settings of the code editor;
+- the packages you installed by hand with `sudo apt install` (they are recorded and reinstalled automatically).
 
-Pour garder des sauvegardes légères, ces dossiers qui se recréent tout seuls n'y sont **pas** inclus :
-`node_modules`, `.venv`, `venv`, `__pycache__`, `.cache`, `.npm` et les journaux de l'éditeur.
+To keep backups small, these folders that rebuild themselves are **not** included:
+`node_modules`, `.venv`, `venv`, `__pycache__`, `.cache`, `.npm` and the editor logs.
 
-## Accès à Home Assistant
+## Access to Home Assistant
 
-- Fichiers : `/homeassistant` (lecture et écriture), `/share`, `/media` ; `/ssl` et `/backup` en lecture seule.
-- API : la variable `$SUPERVISOR_TOKEN` et l'adresse `$HA_URL` (`http://supervisor/core`) sont prêtes. Exemple :
+- Files: `/homeassistant` (read and write), `/share`, `/media`; `/ssl` and `/backup` read-only.
+- API: the `$SUPERVISOR_TOKEN` variable and the `$HA_URL` address (`http://supervisor/core`) are ready. Example:
 
       ha-api "$HA_URL/api/states/sun.sun"
 
-⚠️ Cet add-on donne un accès étendu à Home Assistant (configuration en écriture, API, rôle « manager »).
-Protège-le avec une clé SSH ou un mot de passe solide.
+⚠️ This app gives wide access to Home Assistant (configuration in write mode, API, "manager" role).
+Protect it with an SSH key or a strong password.
 
-## Onglets du terminal (un par projet)
+## Terminal tabs (one per project)
 
-Le terminal de la barre latérale a une barre d'onglets en haut : `1 domotique │ 2 loto │ +`.
+The terminal of the sidebar has a tab bar at the top: `1 home │ 2 website │ +`.
 
-- `projet loto` : ouvre l'onglet « loto » dans `~/projets/loto` (crée le dossier si besoin), ou y retourne s'il existe déjà. `projet` seul liste les projets ; la touche Tab complète les noms.
-- Changer d'onglet : clic sur l'onglet, ou `Alt+1` … `Alt+9`.
-- Nouvel onglet : clic sur `+` ou `Alt+t`. Renommer : `Alt+r`.
-- Double-clic sur un onglet : menu (aller, renommer, fermer, nouvel onglet, onglets en arrière-plan).
-- Les menus se pilotent à la souris ou au clavier (lettre entre parenthèses, flèches, Entrée, Échap).
-- Écran partagé : `Alt+v` (côte à côte) ou `Alt+h` (haut / bas), aussi dans le menu de l'onglet. Clic pour changer de côté, glisser la bordure pour redimensionner, `exit` pour refermer un côté.
-- Molette : remonter dans l'historique. Pour sélectionner du texte à copier, maintiens `Maj` en glissant.
+- `project website`: opens the "website" tab in `~/projects/website` (creates the folder if needed), or goes back to it if it already exists. `project` alone lists the projects; the Tab key completes names. (`projet` is the same command.)
+- Switch tab: click the tab, or `Alt+1` … `Alt+9`.
+- New tab: click `+` or `Alt+t`. Rename: `Alt+r`.
+- Double-click a tab: menu (go to, rename, close, split, new tab, background tabs).
+- Menus can be used with the mouse or the keyboard (letter in brackets, arrows, Enter, Esc).
+- Split screen: `Alt+v` (side by side) or `Alt+h` (top / bottom), also in the tab menu. Click to change side, drag the border to resize, `exit` to close a side.
+- Mouse wheel: scroll back. To select text to copy, hold `Shift` while dragging.
 
-### Fermer un onglet
+### Closing a tab
 
-`Alt+w` (ou double-clic sur l'onglet › « Fermer… ») ferme l'onglet. Si une commande y tourne encore, l'add-on demande :
+`Alt+w` (or double-click the tab › "Close…") closes the tab. If a command is still running in it, the app asks:
 
-- **Garder en arrière-plan** : l'onglet disparaît de la barre mais la commande continue. La barre affiche
-  alors `⏸ 1 en arrière-plan` : clique dessus (ou `Alt+b`) pour rouvrir l'onglet. `projet <nom>` le ramène aussi.
-- **Arrêter et fermer** : la commande est arrêtée et l'onglet fermé.
-- **Annuler**.
+- **Keep it running in the background**: the tab disappears from the bar but the command goes on. The bar then shows
+  `⏸ 1 in the background`: click it (or `Alt+b`) to reopen the tab. `project <name>` brings it back too.
+- **Stop it and close the tab**: the command is stopped and the tab closed.
+- **Cancel**.
 
-Un onglet où rien ne tourne se ferme directement, tout comme avec `exit`.
+A tab where nothing runs closes straight away, as with `exit`.
 
-### Être prévenu à la fin d'une longue commande
+### Being told when a long command finishes
 
-Quand une commande de plus de 60 secondes (réglable) se termine dans un onglet que tu ne regardes pas
-(autre onglet, onglet en arrière-plan ou page fermée) :
+When a command of more than 60 seconds (adjustable) finishes in a tab you are not looking at
+(another tab, a background tab or a closed page):
 
-- l'onglet affiche `✓` (réussie) ou `✗` (en erreur) jusqu'à ce que tu l'ouvres ;
-- Home Assistant affiche une notification, et ton téléphone aussi si tu as rempli **service_notification**.
+- the tab shows `✓` (success) or `✗` (error) until you open it;
+- Home Assistant shows a notification, and so does your phone if you filled in **Notification service**.
 
-Fermer la page n'arrête rien : tous les onglets continuent de tourner et tu les retrouves à la réouverture.
-Si le terminal est ouvert sur deux appareils, la dernière page ouverte prend la main (l'autre affiche « [detached] » : recharge-la pour la reprendre).
-Depuis SSH, `projet <nom>` rejoint aussi ces onglets.
+Closing the page stops nothing: every tab keeps running and you find them again when you reopen it.
+If the terminal is open on two devices, the last page opened takes over (the other shows "[detached]": reload it to take it back).
+From SSH, `project <name>` joins these tabs as well.
 
-## Éditeur de code
+## Code editor
 
-L'onglet **Éditeur de code** ouvre VS Code (code-server) sur `~/projets`, en français, avec son propre terminal.
-Les extensions s'installent depuis la boutique Open VSX et sont conservées.
+The **Code editor** tab opens VS Code (code-server) on `~/projects`, with its own terminal, in the language of Home Assistant
+(when VS Code has an official language pack for it). Extensions are installed from the Open VSX marketplace and are kept.
 
-## Outils de développement
+## Developer tools
 
-- `config-github` : configure git (nom, e-mail), crée ta clé SSH et connecte l'outil `gh` à ton compte GitHub.
-- `gh` (GitHub), `node` / `npm` (Node.js LTS ; `npm install -g` installe dans `~/.npm-global`), `uv` / `uvx` (Python).
-- L'invite de commande affiche la branche git du dossier : `~/projets/loto (main *)$`.
+- `config-github`: sets up git (name, e-mail), creates your SSH key and connects the `gh` tool to your GitHub account.
+- `gh` (GitHub), `node` / `npm` (Node.js LTS; `npm install -g` installs into `~/.npm-global`), `uv` / `uvx` (Python).
+- The prompt shows the git branch of the folder: `~/projects/website (main *)$`.
 
-## Lancer une commande depuis une automatisation
+## Running a command from an automation
 
-Avec l'action **hassio.addon_stdin** :
+With the **hassio.addon_stdin** action:
 
 ```yaml
 action: hassio.addon_stdin
 data:
-  addon: local_linux_debian
+  addon: local_linux_debian   # installed from GitHub: xxxxxxxx_linux_debian (see the address of its page)
   input:
-    nom: sauvegarde
-    commande: ~/projets/x/sauvegarde.sh
+    name: backup
+    command: ~/projects/x/backup.sh
 ```
 
-La commande s'exécute dans un onglet en arrière-plan nommé « sauvegarde » (visible avec `⏸`), avec une
-notification à la fin. `input` peut aussi être simplement la commande.
+The command runs in a background tab named "backup" (visible with `⏸`), with a notification when it ends.
+`input` can also simply be the command.
 
-## Capteurs
+## Sensors
 
-`sensor.debian_processeur`, `sensor.debian_memoire`, `sensor.debian_onglets_arriere_plan`,
-`sensor.debian_commandes_en_cours` (mis à jour chaque minute, désactivables avec l'option **capteurs**).
+`sensor.debian_cpu`, `sensor.debian_memory`, `sensor.debian_background_tabs`,
+`sensor.debian_running_commands` (updated every minute, can be turned off with the **Sensors** option).
 
-## Faire tourner un projet en permanence
+## Running a project permanently
 
-- `~/demarrage.sh` (rendu exécutable avec `chmod +x`) est lancé à chaque démarrage de l'add-on ; journal dans `~/demarrage.log`.
-- `crontab -e` pour les tâches planifiées.
-- `tmux` pour une session qui continue après la déconnexion (le terminal de la barre latérale l'utilise déjà).
+- `~/startup.sh` (made executable with `chmod +x`) is started every time the app starts; its log is in `~/startup.log`.
+- `crontab -e` for scheduled tasks.
+- `tmux` for a session that goes on after you log out (the terminal of the sidebar already uses it).
 
-## Limites (propres aux add-ons)
+## Limits (inherent to apps)
 
-- Pas de `systemd` / `systemctl` : utilise `~/demarrage.sh` ou `crontab` (`@reboot`).
-- Pas de Docker à l'intérieur de la Debian.
-- Pas d'interface graphique.
+- No `systemd` / `systemctl`: use `~/startup.sh` or `crontab` (`@reboot`).
+- No Docker inside Debian.
+- No graphical interface.
 
-## Logiciels tiers
+## Third-party software
 
-Cet add-on ne contient le code d'aucun autre projet : il assemble, au moment de la construction,
-des logiciels téléchargés depuis leurs sources officielles, chacun sous sa propre licence.
+This app contains the code of no other project: when it is built, it puts together
+software downloaded from its official sources, each under its own licence.
 
-| Logiciel | Rôle | Source | Licence |
+| Software | Role | Source | Licence |
 |---|---|---|---|
-| Debian 12 et ses paquets (OpenSSH, tmux, git, Python…) | système | image officielle `debian:bookworm` et dépôts Debian (tmux depuis `bookworm-backports`) | licences libres de chaque paquet (voir `/usr/share/doc/*/copyright`) |
-| [ttyd](https://github.com/tsl0922/ttyd) 1.7.7 | terminal web | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |
-| [code-server](https://github.com/coder/code-server) 4.131.0 | éditeur VS Code | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |
-| [Node.js](https://nodejs.org) 26 LTS | JavaScript | nodejs.org, empreinte SHASUMS256 vérifiée | MIT |
-| [uv](https://github.com/astral-sh/uv) 0.13.15 | Python | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT / Apache-2.0 |
-| [GitHub CLI](https://github.com/cli/cli) 2.107.0 | GitHub | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |
-| nginx | serveur web interne | dépôts Debian | BSD-2-Clause |
+| Debian 12 and its packages (OpenSSH, tmux, git, Python…) | system | official `debian:bookworm` image and Debian repositories (tmux from `bookworm-backports`) | free licences of each package (see `/usr/share/doc/*/copyright`) |
+| [ttyd](https://github.com/tsl0922/ttyd) 1.7.7 | web terminal | release published on GitHub, SHA-256 checksum verified | MIT |
+| [code-server](https://github.com/coder/code-server) 4.131.0 | VS Code editor | release published on GitHub, SHA-256 checksum verified | MIT |
+| [Node.js](https://nodejs.org) 26 LTS | JavaScript | nodejs.org, SHASUMS256 checksum verified | MIT |
+| [uv](https://github.com/astral-sh/uv) 0.13.15 | Python | release published on GitHub, SHA-256 checksum verified | MIT / Apache-2.0 |
+| [GitHub CLI](https://github.com/cli/cli) 2.107.0 | GitHub | release published on GitHub, SHA-256 checksum verified | MIT |
+| VS Code language packs | translation of the editor | Open VSX, installed at start-up in the language of Home Assistant | MIT |
+| nginx | internal web server | Debian repositories | BSD-2-Clause |

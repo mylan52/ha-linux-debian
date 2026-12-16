@@ -1,6 +1,6 @@
-// Écrit languagepacks.json (l'index des packs de langue de l'éditeur de code).
-// L'installation en ligne de commande ne le crée pas, et sans lui l'éditeur reste en anglais.
-// Usage : node index-langue.js <dossier du pack> <fichier languagepacks.json>
+// Writes languagepacks.json (the index of the code editor's language packs).
+// Installing a pack from the command line does not create it, and without it the editor stays in English.
+// Usage: node index-langue.js <pack folder> <languagepacks.json file>
 const fs = require("fs");
 const path = require("path");
 const [dossier, sortie] = process.argv.slice(2);

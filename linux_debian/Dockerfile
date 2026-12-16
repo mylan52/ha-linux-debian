@@ -1,6 +1,7 @@
 FROM debian:bookworm
 
-ENV DEBIAN_FRONTEND=noninteractive LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8
+# The language and time zone are chosen at start-up (same as Home Assistant): see run.sh
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -9,21 +10,20 @@ RUN apt-get update \
       unzip zip tar rsync cron screen bash-completion locales tzdata \
       man-db manpages manpages-fr manpages-dev \
       python3 python3-pip python3-venv build-essential xz-utils nginx \
- && sed -i 's/^# *fr_FR.UTF-8 UTF-8/fr_FR.UTF-8 UTF-8/' /etc/locale.gen \
+ && sed -i -E 's/^# *((en_US|fr_FR)\.UTF-8 UTF-8)/\1/' /etc/locale.gen \
  && locale-gen \
  && echo 'deb http://deb.debian.org/debian bookworm-backports main' > /etc/apt/sources.list.d/backports.list \
  && apt-get update \
  && apt-get install -y --no-install-recommends -t bookworm-backports tmux \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd \
- && printf 'LANG=fr_FR.UTF-8\n' > /etc/default/locale \
  && apt-mark showmanual | sort > /etc/paquets-de-base.txt \
  && printf 'DPkg::Post-Invoke { "apt-mark showmanual 2>/dev/null | sort > /data/paquets-installes.txt || true"; };\n' > /etc/apt/apt.conf.d/99-memoriser-paquets
 
-# Terminal web : ttyd (version officielle, empreinte SHA-256 vérifiée)
+# Web terminal: ttyd (official release, SHA-256 checksum verified)
 ARG TTYD_VERSION=1.7.7
 RUN case "$(dpkg --print-architecture)" in \
-      arm64) A=aarch64 ;; amd64) A=x86_64 ;; *) echo "architecture non prise en charge" ; exit 1 ;; \
+      arm64) A=aarch64 ;; amd64) A=x86_64 ;; *) echo "unsupported architecture" ; exit 1 ;; \
     esac \
  && cd /tmp \
  && curl -fsSLO "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.$A" \
@@ -33,10 +33,9 @@ RUN case "$(dpkg --print-architecture)" in \
  && rm -f "ttyd.$A" SHA256SUMS \
  && ttyd --version
 
-# Onglets du terminal (tmux), commande « projet » et sa complétion
-# Outils de développement (versions officielles, empreintes SHA-256 vérifiées) :
-# éditeur VS Code dans le navigateur (code-server), Node.js LTS, uv (Python), gh (GitHub).
-# Les fichiers GitHub sont vérifiés avec l'empreinte publiée par GitHub, Node.js avec SHASUMS256.txt.
+# Development tools (official releases, SHA-256 checksums verified):
+# VS Code in the browser (code-server), Node.js LTS, uv (Python), gh (GitHub).
+# GitHub files are checked against the digest published by GitHub, Node.js against SHASUMS256.txt.
 ARG CODE_SERVER_VERSION=4.131.0
 ARG NODE_VERSION=26.15.0
 ARG UV_VERSION=0.13.15
@@ -45,13 +44,13 @@ RUN set -e; \
     case "$(dpkg --print-architecture)" in \
       arm64) CS=arm64; GHA=arm64; UVA=aarch64; NDA=arm64 ;; \
       amd64) CS=amd64; GHA=amd64; UVA=x86_64; NDA=x64 ;; \
-      *) echo "architecture non prise en charge"; exit 1 ;; \
+      *) echo "unsupported architecture"; exit 1 ;; \
     esac; \
     cd /tmp; \
     github() { \
       attendu=$(curl -fsSL "https://api.github.com/repos/$1/releases/tags/$2" \
         | jq -r --arg n "$3" '.assets[] | select(.name == $n) | .digest' | sed 's/^sha256://'); \
-      [ -n "$attendu" ] && [ "$attendu" != "null" ] || { echo "Empreinte introuvable pour $3"; exit 1; }; \
+      [ -n "$attendu" ] && [ "$attendu" != "null" ] || { echo "No checksum found for $3"; exit 1; }; \
       curl -fsSL -o "$3" "https://github.com/$1/releases/download/$2/$3"; \
       echo "$attendu  $3" | sha256sum -c -; \
     }; \
@@ -74,7 +73,7 @@ RUN set -e; \
     code-server --version; node --version; npm --version; uv --version; gh --version | head -1
 
 COPY rootfs/ /
-RUN chmod 755 /usr/bin/projet /usr/bin/onglets /usr/bin/config-github \
+RUN chmod 755 /usr/bin/project /usr/bin/onglets /usr/bin/config-github \
  && rm -f /etc/nginx/sites-enabled/default
 
 COPY run.sh /run.sh

@@ -10,6 +10,7 @@
 #   onglets lancer <nom> <commande>      : lance une commande dans un onglet en arrière-plan
 #                                          (utilisé par les automatisations de Home Assistant)
 set -u
+. /usr/share/linux-debian/textes.sh
 WEB=web
 FOND=arriere-plan
 OUTIL=/usr/bin/onglets
@@ -39,10 +40,10 @@ notifier() {
   fi
   [ -n "${SUPERVISOR_TOKEN:-}" ] || return 0
   [ "${#cmd}" -gt 80 ] && cmd="${cmd:0:77}…"
-  if [ "$code" = 0 ]; then titre="Debian : commande terminée ✓"
-  else titre="Debian : commande en échec ✗ (code $code)"; fi
-  message="« $cmd » dans l'onglet « $onglet » — $(duree_lisible "$duree")"
-  corps=$(jq -nc --arg t "$titre" --arg m "$message" '{title: $t, message: $m, notification_id: "debian_commande"}')
+  if [ "$code" = 0 ]; then titre="$T_NOTIF_OK"
+  else printf -v titre "$T_NOTIF_ERREUR" "$code"; fi
+  printf -v message "$T_NOTIF_MESSAGE" "$cmd" "$onglet" "$(duree_lisible "$duree")"
+  corps=$(jq -nc --arg t "$titre" --arg m "$message" '{title: $t, message: $m, notification_id: "debian_command"}')
   curl -fsS -m 10 -X POST -H "Authorization: Bearer $SUPERVISOR_TOKEN" -H "Content-Type: application/json" \
     -d "$corps" "http://supervisor/core/api/services/persistent_notification/create" >/dev/null || true
   service="${LD_NOTIFIER:-}"
@@ -80,13 +81,13 @@ lancer() {
 # Exécute la commande dans l'onglet, signale la fin, puis laisse un shell ouvert
 executer() {
   local cmd="$1" debut=$EPOCHSECONDS code duree nom
-  printf '\e[1;36m▶ %s\e[0m   (lancée par Home Assistant le %s)\n\n' "$cmd" "$(date '+%d/%m à %H:%M')"
+  printf '\e[1;36m▶ %s\e[0m   %s\n\n' "$cmd" "$(printf "$T_LANCEE_PAR_HA" "$(date "+$T_FORMAT_DATE")")"
   bash -lc "$cmd"; code=$?
   duree=$(( EPOCHSECONDS - debut ))
   nom=$(tmux display -p -t "${TMUX_PANE:-}" '#{window_name}' 2>/dev/null || echo auto)
   tmux set -w -t "${TMUX_PANE:-}" @fini "$([ "$code" = 0 ] && echo ok || echo erreur)" 2>/dev/null || true
   notifier "$code" "$duree" "$cmd" "$nom"
-  printf '\n\e[1;%sm■ Terminé (code %s) en %s\e[0m\n' "$([ "$code" = 0 ] && echo 32 || echo 31)" "$code" "$(duree_lisible "$duree")"
+  printf '\n\e[1;%sm■ %s\e[0m\n' "$([ "$code" = 0 ] && echo 32 || echo 31)" "$(printf "$T_TERMINE" "$code" "$(duree_lisible "$duree")")"
   exec bash -l
 }
 
@@ -106,11 +107,11 @@ fermer() {
     return
   fi
   tmux display-menu -O -M -c "$c" -t "$w" -x C -y C \
-    -T "#[align=centre] Fermer l'onglet « #{window_name} » " \
-    "Garder « #{pane_current_command} » en arrière-plan" g "run-shell -b '$OUTIL masquer $w'" \
-    "Arrêter « #{pane_current_command} » et fermer l'onglet" a "kill-window -t $w" \
+    -T "#[align=centre] $T_FERMER_TITRE " \
+    "$T_GARDER" "$K_GARDER" "run-shell -b '$OUTIL masquer $w'" \
+    "$T_ARRETER" "$K_ARRETER" "kill-window -t $w" \
     "" \
-    "Annuler" q ""
+    "$T_ANNULER" q ""
 }
 
 masquer() {
@@ -125,7 +126,7 @@ masquer() {
   tmux move-window -d -s "$w" -t "=$FOND:"
   [ -n "$attente" ] && tmux kill-window -t "$attente"
   compter
-  tmux display-message "Onglet gardé en arrière-plan (Alt+b ou clic sur ⏸ pour le retrouver)"
+  tmux display-message "$T_GARDE_MESSAGE"
 }
 
 restaurer() {
@@ -143,31 +144,31 @@ menu_fond() {
       i=$((i + 1))
       case "$cmd" in
         bash|sh|dash|zsh|fish|"")
-          case "$fini" in ok) etat="terminé ✓" ;; erreur) etat="erreur ✗" ;; *) etat="terminé" ;; esac ;;
-        *) etat="$cmd en cours" ;;
+          case "$fini" in ok) etat="$T_ETAT_OK" ;; erreur) etat="$T_ETAT_ERREUR" ;; *) etat="$T_ETAT_FINI" ;; esac ;;
+        *) printf -v etat "$T_ETAT_EN_COURS" "$cmd" ;;
       esac
       args+=("${nom//#/##}  ($etat)" "$((i % 10))" "run-shell -b '$OUTIL restaurer $id'")
     done < <(tmux list-windows -t "=$FOND" -F '#{window_id} #{?@fini,#{@fini},-} #{pane_current_command} #{window_name}')
   fi
   if [ "${#args[@]}" -eq 0 ]; then
-    tmux display-message -c "$c" "Aucun onglet en arrière-plan"
+    tmux display-message -c "$c" "$T_AUCUN_FOND"
     return
   fi
-  tmux display-menu -O -M -c "$c" -x C -y C -T "#[align=centre] Onglets en arrière-plan " "${args[@]}" "" "Annuler" q ""
+  tmux display-menu -O -M -c "$c" -x C -y C -T "#[align=centre] $T_ONGLETS_FOND " "${args[@]}" "" "$T_ANNULER" q ""
 }
 
 menu_onglet() {
   local w="$1" c="$2"
   tmux display-menu -O -M -c "$c" -t "$w" -x W -y S -T "#[align=centre] #{window_name} " \
-    "Aller à cet onglet" a "select-window -t $w" \
-    "Renommer…" r "command-prompt -I '#{window_name}' -p 'Nouveau nom :' 'rename-window -t $w -- \"%%\"'" \
-    "Fermer…" f "run-shell -b '$OUTIL fermer $w $c'" \
+    "$T_ALLER" "$K_ALLER" "select-window -t $w" \
+    "$T_RENOMMER" "$K_RENOMMER" "command-prompt -I '#{window_name}' -p '$T_NOUVEAU_NOM' 'rename-window -t $w -- \"%%\"'" \
+    "$T_FERMER" "$K_FERMER" "run-shell -b '$OUTIL fermer $w $c'" \
     "" \
-    "Partager l'écran côte à côte" v "split-window -h -t $w -c '#{pane_current_path}'" \
-    "Partager l'écran haut / bas" h "split-window -v -t $w -c '#{pane_current_path}'" \
+    "$T_COTE_A_COTE" "$K_COTE_A_COTE" "split-window -h -t $w -c '#{pane_current_path}'" \
+    "$T_HAUT_BAS" "$K_HAUT_BAS" "split-window -v -t $w -c '#{pane_current_path}'" \
     "" \
-    "Nouvel onglet" n "new-window -c '$HOME'" \
-    "Onglets en arrière-plan…" b "run-shell -b '$OUTIL menu-fond $c'"
+    "$T_NOUVEL_ONGLET" "$K_NOUVEL_ONGLET" "new-window -c '$HOME'" \
+    "$T_ONGLETS_FOND_MENU" "$K_ONGLETS_FOND" "run-shell -b '$OUTIL menu-fond $c'"
 }
 
 case "${1:-}" in
@@ -180,5 +181,5 @@ case "${1:-}" in
   fin)         fin "$2" "$3" "$4" ;;
   lancer)      lancer "$2" "$3" ;;
   executer)    executer "$2" ;;
-  *) echo "Utilisation : onglets fermer|masquer|restaurer|menu-fond|menu-onglet|compter|fin|lancer|executer …" >&2; exit 1 ;;
+  *) echo "Usage: onglets fermer|masquer|restaurer|menu-fond|menu-onglet|compter|fin|lancer|executer …" >&2; exit 1 ;;
 esac

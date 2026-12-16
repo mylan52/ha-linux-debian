@@ -1,46 +1,94 @@
 #!/bin/bash
-# Démarrage de l'add-on « Linux Debian »
+# Start-up of the "Linux Debian" add-on
 set -u
 OPTS=/data/options.json
 log() { echo "[linux_debian] $*"; }
 
 UTILISATEUR=$(jq -r '.utilisateur' "$OPTS")
 MOT_DE_PASSE=$(jq -r '.mot_de_passe // ""' "$OPTS")
-FUSEAU=$(jq -r '.fuseau_horaire // "Europe/Paris"' "$OPTS")
+FUSEAU_OPT=$(jq -r '.fuseau_horaire // ""' "$OPTS")
+LANGUE_OPT=$(jq -r '.langue // ""' "$OPTS")
 EDITEUR=$(jq -r 'if .editeur_code == false then "non" else "oui" end' "$OPTS")
 CAPTEURS=$(jq -r 'if .capteurs == false then "non" else "oui" end' "$OPTS")
 SEUIL=$(jq -r '.notification_apres_secondes // 60' "$OPTS")
 NOTIFIER=$(jq -r '.service_notification // ""' "$OPTS")
+mkdir -p /etc/linux-debian
 
-# Fuseau horaire
+api() { curl -fsS -m 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" "$1" 2>/dev/null; }
+
+# --- Language: the "langue" option, otherwise the language of Home Assistant -------------------
+# (Home Assistant may not be started yet when the add-on starts at boot: the last known language is kept.)
+LANGUE_HA=$(api http://supervisor/core/api/config | jq -r '.language // empty' 2>/dev/null)
+if [ -n "$LANGUE_HA" ]; then echo "$LANGUE_HA" > /data/langue-home-assistant
+else LANGUE_HA=$(cat /data/langue-home-assistant 2>/dev/null || echo en); fi
+LANGUE=${LANGUE_OPT:-$LANGUE_HA}
+case "$LANGUE" in fr*) LD_LANGUE=fr ;; *) LD_LANGUE=en ;; esac
+
+# System locale (dates, numbers, man pages, messages of the Debian tools): fr -> fr_FR, en-GB -> en_GB…
+locale_pour() {
+  local l base reg cand
+  l=$(tr '[:upper:]' '[:lower:]' <<<"$1")
+  case "$l" in
+    en) echo en_US; return ;;
+    zh-hans|zh-cn|zh) echo zh_CN; return ;;
+    zh-hant|zh-tw) echo zh_TW; return ;;
+    sv) echo sv_SE; return ;;
+    ca) echo ca_ES; return ;;
+    da) echo da_DK; return ;;
+  esac
+  base=${l%%-*}; reg=${l#*-}
+  if [ "$reg" != "$l" ]; then cand="${base}_${reg^^}"; else cand="${base}_${base^^}"; fi
+  if grep -q "^$cand.UTF-8 UTF-8" /usr/share/i18n/SUPPORTED; then echo "$cand"; return; fi
+  cand=$(grep -m1 -E "^${base}_[A-Z]{2}\.UTF-8 UTF-8" /usr/share/i18n/SUPPORTED | cut -d. -f1)
+  echo "${cand:-en_US}"
+}
+LOCALE="$(locale_pour "$LANGUE").UTF-8"
+if ! locale -a 2>/dev/null | grep -qix "${LOCALE%.UTF-8}.utf8"; then
+  localedef -i "${LOCALE%.UTF-8}" -f UTF-8 "$LOCALE" 2>/dev/null || { log "Locale $LOCALE unavailable, using en_US.UTF-8"; LOCALE=en_US.UTF-8; }
+fi
+printf 'LANG=%s\n' "$LOCALE" > /etc/default/locale
+printf 'LD_LANGUE=%s\nLD_LOCALE=%s\n' "$LD_LANGUE" "$LOCALE" > /etc/linux-debian/langue.sh
+chmod 644 /etc/linux-debian/langue.sh
+. /usr/share/linux-debian/textes.sh
+log "Language: $LANGUE (texts: $LD_LANGUE, locale: $LOCALE)"
+
+# --- Time zone: the "fuseau_horaire" option, otherwise the one of Home Assistant ---------------
+FUSEAU=${FUSEAU_OPT:-$(api http://supervisor/info | jq -r '.data.timezone // empty' 2>/dev/null)}
+FUSEAU=${FUSEAU:-UTC}
 if [ -f "/usr/share/zoneinfo/$FUSEAU" ]; then
   ln -sf "/usr/share/zoneinfo/$FUSEAU" /etc/localtime
   echo "$FUSEAU" > /etc/timezone
+else
+  log "Unknown time zone \"$FUSEAU\", using UTC"; FUSEAU=UTC
 fi
 
-# Dossier personnel permanent (dans /data, inclus dans les sauvegardes)
+# --- Permanent home folder (in /data, included in Home Assistant backups) ----------------------
 mkdir -p /data/home
 HOME_DIR="/data/home/$UTILISATEUR"
 if ! id "$UTILISATEUR" >/dev/null 2>&1; then
-  # même UID d'une fois sur l'autre pour garder les droits sur les fichiers
+  # same UID every time, to keep the rights on the files
   useradd -u 1000 -M -d "$HOME_DIR" -s /bin/bash "$UTILISATEUR" 2>/dev/null \
     || useradd -M -d "$HOME_DIR" -s /bin/bash "$UTILISATEUR"
 fi
 if [ ! -d "$HOME_DIR" ]; then
   mkdir -p "$HOME_DIR"
   cp -rT /etc/skel "$HOME_DIR"
-  mkdir -p "$HOME_DIR/projets"
 fi
-mkdir -p "$HOME_DIR/projets"
-# Le dossier personnel et ses fichiers de base appartiennent à l'utilisateur (pas à root)
-find "$HOME_DIR" -maxdepth 1 -user root -exec chown "$UTILISATEUR":"$UTILISATEUR" {} +
+# Projects folder: ~/projects (older versions used ~/projets: moved, and kept as a link)
+if [ -d "$HOME_DIR/projets" ] && [ ! -L "$HOME_DIR/projets" ] && [ ! -e "$HOME_DIR/projects" ]; then
+  mv "$HOME_DIR/projets" "$HOME_DIR/projects" && ln -s projects "$HOME_DIR/projets"
+  log "~/projets moved to ~/projects (~/projets still works)"
+fi
+mkdir -p "$HOME_DIR/projects"
+# The home folder and its base files belong to the user (not to root)
+find "$HOME_DIR" -maxdepth 1 -user root -exec chown -h "$UTILISATEUR":"$UTILISATEUR" {} +
 ln -sfn "$HOME_DIR" "/home/$UTILISATEUR"
 
-# Tous les droits dans la Debian
+# --- All rights in Debian ------------------------------------------------------------------------
 echo "$UTILISATEUR ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-utilisateur
 chmod 440 /etc/sudoers.d/90-utilisateur
 
-# Mot de passe (facultatif si une clé SSH est fournie)
+# Password (optional when an SSH key is given)
 if [ -n "$MOT_DE_PASSE" ]; then
   echo "$UTILISATEUR:$MOT_DE_PASSE" | chpasswd
   PASSWORD_AUTH=yes
@@ -49,18 +97,17 @@ else
   PASSWORD_AUTH=no
 fi
 
-# Clés SSH autorisées
+# Authorised SSH keys
 mkdir -p "$HOME_DIR/.ssh"
 jq -r '.cles_ssh[]?' "$OPTS" > "$HOME_DIR/.ssh/authorized_keys"
 chmod 700 "$HOME_DIR/.ssh"; chmod 600 "$HOME_DIR/.ssh/authorized_keys"
 chown -R "$UTILISATEUR":"$UTILISATEUR" "$HOME_DIR/.ssh"
 NB_CLES=$(grep -c . "$HOME_DIR/.ssh/authorized_keys" || true)
 if [ "$PASSWORD_AUTH" = "no" ] && [ "$NB_CLES" = "0" ]; then
-  log "ATTENTION : ni mot de passe ni clé SSH configurés : impossible de se connecter."
-  log "Renseigne « mot_de_passe » ou « cles_ssh » dans la configuration de l'add-on, puis redémarre-le."
+  log "SSH: no password and no SSH key set, so SSH logins are disabled (the web terminal still works)."
 fi
 
-# Clés d'hôte SSH conservées (pas d'alerte « l'hôte a changé » après une mise à jour)
+# SSH host keys kept (no "host key changed" warning after an update)
 mkdir -p /data/ssh_host_keys
 if [ -z "$(ls -A /data/ssh_host_keys 2>/dev/null)" ]; then
   ssh-keygen -A >/dev/null
@@ -82,13 +129,13 @@ AllowTcpForwarding yes
 ClientAliveInterval 60
 CONF
 
-# Accès à Home Assistant depuis les sessions SSH
+# Access to Home Assistant from the sessions (also over SSH)
 cat > /etc/profile.d/homeassistant.sh <<PROFILE
 export SUPERVISOR_TOKEN="${SUPERVISOR_TOKEN:-}"
 export HA_URL="http://supervisor/core"
 export HA_TOKEN="\$SUPERVISOR_TOKEN"
 export TZ="$FUSEAU"
-export LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8
+export LANG="$LOCALE" LC_ALL="$LOCALE"
 alias ha-api='curl -s -H "Authorization: Bearer \$SUPERVISOR_TOKEN" -H "Content-Type: application/json"'
 PROFILE
 chmod 644 /etc/profile.d/homeassistant.sh
@@ -97,16 +144,28 @@ grep -q homeassistant.sh "$HOME_DIR/.bashrc" 2>/dev/null \
 grep -q linux-debian/bashrc.sh "$HOME_DIR/.bashrc" 2>/dev/null \
   || echo '[ -f /etc/linux-debian/bashrc.sh ] && . /etc/linux-debian/bashrc.sh' >> "$HOME_DIR/.bashrc"
 
-# Réglages lus par les sessions (notification de fin des longues commandes)
+# Settings read by the sessions (notification at the end of long commands)
 [[ "$SEUIL" =~ ^[0-9]+$ ]] || SEUIL=60
-[[ "$NOTIFIER" =~ ^(notify\.[a-z0-9_]+)?$ ]] || { log "service_notification ignoré (format attendu : notify.nom_du_service)"; NOTIFIER=""; }
+[[ "$NOTIFIER" =~ ^(notify\.[a-z0-9_]+)?$ ]] || { log "service_notification ignored (expected format: notify.service_name)"; NOTIFIER=""; }
 cat > /etc/linux-debian/reglages.sh <<REGLAGES
 LD_SEUIL=$SEUIL
 LD_NOTIFIER="$NOTIFIER"
 REGLAGES
 chmod 644 /etc/linux-debian/reglages.sh
 
-# /usr/local et /opt conservés entre les mises à jour (comme sur une vraie machine)
+# Texts of the tab bar, in the chosen language (read by /etc/tmux.conf)
+cat > /etc/linux-debian/tmux-langue.conf <<TMUX
+set -g status-left "#{?#{!=:#{@masques},0},#[fg=colour214#,bold] ⏸ #{@masques} $T_TMUX_FOND #[fg=colour240]│,}"
+bind -n M-r command-prompt -I "#W" -p "$T_TMUX_NOM_ONGLET" "rename-window -- '%%'"
+TMUX
+chmod 644 /etc/linux-debian/tmux-langue.conf
+
+# Web page (Terminal / Code editor tabs), in the chosen language
+mkdir -p /usr/share/linux-debian/www
+sed -e "s|__LANG__|$LD_LANGUE|g" -e "s|__TERMINAL__|$T_WEB_TERMINAL|g" -e "s|__EDITEUR__|$T_WEB_EDITEUR|g" \
+  /usr/share/linux-debian/modele-index.html > /usr/share/linux-debian/www/index.html
+
+# /usr/local and /opt kept across updates (like on a real machine)
 for d in usr_local opt; do
   cible="/${d/_//}"
   if [ ! -L "$cible" ]; then
@@ -115,56 +174,59 @@ for d in usr_local opt; do
   fi
 done
 
-# Réinstalle les paquets installés à la main avec apt (perdus sinon à chaque mise à jour)
+# Reinstalls the packages installed by hand with apt (otherwise lost at each update)
 if [ -s /data/paquets-installes.txt ]; then
   mapfile -t PERSO < <(comm -23 /data/paquets-installes.txt /etc/paquets-de-base.txt)
   A_INSTALLER=()
   for p in "${PERSO[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || A_INSTALLER+=("$p"); done
   if [ "${#A_INSTALLER[@]}" -gt 0 ]; then
-    log "Réinstallation de tes paquets apt : ${A_INSTALLER[*]}"
+    log "Reinstalling your apt packages: ${A_INSTALLER[*]}"
     apt-get update && apt-get install -y --no-install-recommends "${A_INSTALLER[@]}" \
-      || log "Certains paquets n'ont pas pu être réinstallés."
+      || log "Some packages could not be reinstalled."
   fi
 fi
 
-# Paquets supplémentaires demandés dans les options
+# Extra packages requested in the options
 mapfile -t PAQUETS < <(jq -r '.paquets[]?' "$OPTS")
 if [ "${#PAQUETS[@]}" -gt 0 ]; then
   MANQUANTS=()
   for p in "${PAQUETS[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || MANQUANTS+=("$p"); done
   if [ "${#MANQUANTS[@]}" -gt 0 ]; then
-    log "Installation des paquets : ${MANQUANTS[*]}"
+    log "Installing packages: ${MANQUANTS[*]}"
     apt-get update && apt-get install -y --no-install-recommends "${MANQUANTS[@]}" \
-      || log "Certains paquets n'ont pas pu être installés."
+      || log "Some packages could not be installed."
   fi
 fi
 
-# Tâches planifiées (crontab de l'utilisateur) et script de démarrage
+# Scheduled tasks (user's crontab) and start-up script (~/startup.sh, or ~/demarrage.sh in older versions)
 service cron start >/dev/null 2>&1 || cron
-if [ -x "$HOME_DIR/demarrage.sh" ]; then
-  log "Lancement de ~/demarrage.sh"
-  su - "$UTILISATEUR" -c "nohup $HOME_DIR/demarrage.sh > $HOME_DIR/demarrage.log 2>&1 &"
-fi
+for s in startup demarrage; do
+  if [ -x "$HOME_DIR/$s.sh" ]; then
+    log "Starting ~/$s.sh"
+    su - "$UTILISATEUR" -c "nohup $HOME_DIR/$s.sh > $HOME_DIR/$s.log 2>&1 &"
+    break
+  fi
+done
 
-# Environnement des sessions de l'utilisateur (terminal web, éditeur, commandes lancées par HA)
+# Environment of the user's sessions (web terminal, editor, commands sent by Home Assistant)
 UID_U=$(id -u "$UTILISATEUR"); GID_U=$(id -g "$UTILISATEUR")
 ENV_U=(env -i HOME="$HOME_DIR" USER="$UTILISATEUR" LOGNAME="$UTILISATEUR" SHELL=/bin/bash
        PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
-       TERM=xterm-256color LANG=fr_FR.UTF-8 LC_ALL=fr_FR.UTF-8 TZ="$FUSEAU")
+       TERM=xterm-256color LANG="$LOCALE" LC_ALL="$LOCALE" TZ="$FUSEAU")
 en_utilisateur() { runuser -u "$UTILISATEUR" -- "${ENV_U[@]}" SUPERVISOR_TOKEN="${SUPERVISOR_TOKEN:-}" "$@"; }
 
-# Interface web (barre latérale de Home Assistant, via Ingress) : nginx sur le port 7681
-#   /terminal/ : ttyd + tmux (session « web » : onglets, garde les commandes si on ferme la page ;
-#                -D : la dernière page ouverte prend la main)
-#   /code/     : éditeur VS Code (code-server)
-# Chaque service est relancé automatiquement s'il s'arrête.
+# Web interface (Home Assistant sidebar, through Ingress): nginx on port 7681
+#   /terminal/ : ttyd + tmux (session "web": tabs, commands keep running when the page is closed;
+#                -D: the last page opened takes over)
+#   /code/     : VS Code editor (code-server)
+# Each service is restarted automatically if it stops.
 (
   while true; do
     ttyd --port 7682 --interface lo --base-path /terminal --writable \
       --uid "$UID_U" --gid "$GID_U" --cwd "$HOME_DIR" \
       -t titleFixed=Debian -t fontSize=15 -t disableLeaveAlert=true \
       "${ENV_U[@]}" /usr/bin/tmux new -A -D -s web
-    log "Terminal web arrêté, redémarrage dans 2 s"
+    log "Web terminal stopped, restarting in 2 s"
     sleep 2
   done
 ) &
@@ -187,87 +249,107 @@ if [ "$EDITEUR" = "oui" ]; then
   "workbench.secondarySideBar.defaultVisibility": "hidden"
 }
 REGLAGES_CODE
-    printf '{\n  "locale": "fr"\n}\n' > "$CS_DIR/User/argv.json"
     chown -R "$UTILISATEUR":"$UTILISATEUR" "$HOME_DIR/.local"
   fi
+  # Language of the editor: the official VS Code language packs (none needed for English)
+  case "$(tr '[:upper:]' '[:lower:]' <<<"$LANGUE")" in
+    fr*) PACK=fr; VS_LOCALE=fr ;;           de*) PACK=de; VS_LOCALE=de ;;
+    es*) PACK=es; VS_LOCALE=es ;;           it*) PACK=it; VS_LOCALE=it ;;
+    ja*) PACK=ja; VS_LOCALE=ja ;;           ko*) PACK=ko; VS_LOCALE=ko ;;
+    pl*) PACK=pl; VS_LOCALE=pl ;;           ru*) PACK=ru; VS_LOCALE=ru ;;
+    tr*) PACK=tr; VS_LOCALE=tr ;;           cs*) PACK=cs; VS_LOCALE=cs ;;
+    pt*) PACK=pt-BR; VS_LOCALE=pt-br ;;
+    zh-hant*|zh-tw*) PACK=zh-hant; VS_LOCALE=zh-tw ;;
+    zh*) PACK=zh-hans; VS_LOCALE=zh-cn ;;
+    *) PACK=""; VS_LOCALE=en ;;
+  esac
+  printf '{\n  "locale": "%s"\n}\n' "$VS_LOCALE" > "$CS_DIR/User/argv.json"
+  chown "$UTILISATEUR":"$UTILISATEUR" "$CS_DIR/User/argv.json"
   (
-    # Pack de langue française de la même version que l'éditeur (sinon il est ignoré)
     VERSION_CODE=$(code-server --version 2>/dev/null | sed -n 's/.*with Code \([0-9]*\.[0-9]*\).*/\1/p' | head -1)
-    if [ -n "$VERSION_CODE" ] && ! ls "$CS_DIR/extensions" 2>/dev/null | grep -qi "vscode-language-pack-fr-$VERSION_CODE\."; then
-      # Retire d'abord les packs d'une autre version, qui empêchent la traduction
-      en_utilisateur code-server --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" \
-        --uninstall-extension MS-CEINTL.vscode-language-pack-fr >/dev/null 2>&1 || true
-      rm -rf "$CS_DIR"/extensions/ms-ceintl.vscode-language-pack-fr-* "$CS_DIR/languagepacks.json" "$CS_DIR/CachedProfilesData"
-      en_utilisateur code-server --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" --force \
-        --install-extension "MS-CEINTL.vscode-language-pack-fr@$VERSION_CODE.0" >/dev/null 2>&1 \
-        || log "Le pack de langue française $VERSION_CODE de l'éditeur n'a pas pu être installé."
-    fi
-    # Index des packs de langue, que seule l'interface de l'éditeur sait créer
-    PACK_FR=$(ls -d "$CS_DIR"/extensions/ms-ceintl.vscode-language-pack-fr-"$VERSION_CODE".* 2>/dev/null | head -1)
-    if [ -n "$PACK_FR" ] && [ ! -s "$CS_DIR/languagepacks.json" ]; then
-      en_utilisateur /usr/lib/code-server/lib/node /usr/share/linux-debian/index-langue.js \
-        "$PACK_FR" "$CS_DIR/languagepacks.json" \
-        || log "L'index du pack de langue française de l'éditeur n'a pas pu être créé."
+    if [ -n "$PACK" ] && [ -n "$VERSION_CODE" ]; then
+      NOM_PACK="vscode-language-pack-$(tr '[:upper:]' '[:lower:]' <<<"$PACK")"
+      # The pack must have the same version as the editor, otherwise it is ignored
+      if ! ls "$CS_DIR/extensions" 2>/dev/null | grep -qi "^ms-ceintl\.$NOM_PACK-$VERSION_CODE\."; then
+        en_utilisateur code-server --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" \
+          --uninstall-extension "MS-CEINTL.vscode-language-pack-$PACK" >/dev/null 2>&1 || true
+        rm -rf "$CS_DIR"/extensions/ms-ceintl."$NOM_PACK"-* "$CS_DIR/languagepacks.json" "$CS_DIR/CachedProfilesData"
+        en_utilisateur code-server --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" --force \
+          --install-extension "MS-CEINTL.vscode-language-pack-$PACK@$VERSION_CODE.0" >/dev/null 2>&1 \
+          || log "Language pack $PACK $VERSION_CODE of the editor could not be installed (the editor stays in English)."
+      fi
+      # Index of the language packs, which only the editor's own interface knows how to create
+      DOSSIER_PACK=$(ls -d "$CS_DIR"/extensions/ms-ceintl."$NOM_PACK"-"$VERSION_CODE".* 2>/dev/null | head -1)
+      if [ -n "$DOSSIER_PACK" ] && ! jq -e --arg l "$VS_LOCALE" 'has($l)' "$CS_DIR/languagepacks.json" >/dev/null 2>&1; then
+        en_utilisateur /usr/lib/code-server/lib/node /usr/share/linux-debian/index-langue.js \
+          "$DOSSIER_PACK" "$CS_DIR/languagepacks.json" \
+          || log "The index of the editor's language pack could not be created."
+      fi
     fi
     while true; do
-      en_utilisateur code-server --bind-addr 127.0.0.1:7683 --auth none --locale fr \
+      en_utilisateur code-server --bind-addr 127.0.0.1:7683 --auth none --locale "$VS_LOCALE" \
         --disable-telemetry --disable-update-check --disable-workspace-trust \
         --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" \
-        "$HOME_DIR/projets" >> /tmp/code-server.log 2>&1
-      log "Éditeur de code arrêté, redémarrage dans 5 s"
+        "$HOME_DIR/projects" >> /tmp/code-server.log 2>&1
+      log "Code editor stopped, restarting in 5 s"
       sleep 5
     done
   ) &
 fi
 
-nginx || log "nginx n'a pas pu démarrer : l'interface web est indisponible."
+nginx || log "nginx could not start: the web interface is unavailable."
 
-# Commandes envoyées par Home Assistant (service hassio.addon_stdin) :
-#   "~/projets/x/sauvegarde.sh"  ou  {"commande": "…", "nom": "sauvegarde"}
-# Chacune s'exécute dans un onglet en arrière-plan, avec une notification à la fin.
+# Commands sent by Home Assistant (action hassio.addon_stdin):
+#   "~/projects/x/backup.sh"  or  {"command": "…", "name": "backup"}   (French keys "commande"/"nom" also accepted)
+# Each one runs in a background tab, with a notification at the end.
 (
   while IFS= read -r ligne; do
     [ -n "$ligne" ] || continue
     nom="auto"; cmd="$ligne"
     case "$ligne" in
-      \{*) cmd=$(jq -r '.commande // empty' <<<"$ligne" 2>/dev/null)
-           nom=$(jq -r '.nom // "auto"' <<<"$ligne" 2>/dev/null) ;;
+      \{*) cmd=$(jq -r '.command // .commande // empty' <<<"$ligne" 2>/dev/null)
+           nom=$(jq -r '.name // .nom // "auto"' <<<"$ligne" 2>/dev/null) ;;
       \"*) cmd=$(jq -r '.' <<<"$ligne" 2>/dev/null) ;;
     esac
     nom=$(tr -c 'A-Za-z0-9._-' '_' <<<"$nom" | cut -c1-30); nom=${nom%_}
     [ -n "$cmd" ] || continue
-    log "Commande reçue de Home Assistant (onglet « $nom ») : $cmd"
-    en_utilisateur /usr/bin/onglets lancer "${nom:-auto}" "$cmd" || log "La commande n'a pas pu être lancée."
+    log "Command received from Home Assistant (tab \"$nom\"): $cmd"
+    en_utilisateur /usr/bin/onglets lancer "${nom:-auto}" "$cmd" || log "The command could not be started."
   done
-) <&0 &   # « <&0 » : sinon bash relie l'entrée d'une tâche de fond à /dev/null
+) <&0 &   # "<&0": otherwise bash connects the input of a background job to /dev/null
 
-# Capteurs dans Home Assistant (mis à jour chaque minute)
+# Sensors in Home Assistant (updated every minute)
 if [ "$CAPTEURS" = "oui" ]; then
   (
     publier() {
       curl -fsS -m 10 -X POST -H "Authorization: Bearer $SUPERVISOR_TOKEN" -H "Content-Type: application/json" \
         -d "$2" "http://supervisor/core/api/states/$1" >/dev/null 2>&1 || true
     }
+    capteur() {  # entity, state, name, icon, unit, device class
+      publier "$1" "$(jq -nc --arg s "$2" --arg n "$3" --arg i "$4" --arg u "$5" --arg d "$6" \
+        '{state: $s, attributes: ({friendly_name: $n, icon: $i, state_class: "measurement"}
+          + (if $u != "" then {unit_of_measurement: $u} else {} end)
+          + (if $d != "" then {device_class: $d} else {} end))}')"
+    }
     sleep 30
     while true; do
-      stats=$(curl -fsS -m 10 -H "Authorization: Bearer $SUPERVISOR_TOKEN" http://supervisor/addons/self/stats 2>/dev/null || true)
+      stats=$(api http://supervisor/addons/self/stats || true)
       if [ -n "$stats" ]; then
         cpu=$(jq -r '.data.cpu_percent // 0 | . * 10 | round / 10' <<<"$stats")
         mem=$(jq -r '.data.memory_usage // 0 | . / 1048576 | round' <<<"$stats")
-        publier sensor.debian_processeur "$(jq -nc --arg s "$cpu" '{state: $s, attributes: {friendly_name: "Debian - Processeur", unit_of_measurement: "%", icon: "mdi:cpu-64-bit", state_class: "measurement"}}')"
-        publier sensor.debian_memoire "$(jq -nc --arg s "$mem" '{state: $s, attributes: {friendly_name: "Debian - Mémoire", unit_of_measurement: "MB", device_class: "data_size", icon: "mdi:memory", state_class: "measurement"}}')"
+        capteur sensor.debian_cpu "$cpu" "$T_CAPTEUR_CPU" mdi:cpu-64-bit % ""
+        capteur sensor.debian_memory "$mem" "$T_CAPTEUR_MEMOIRE" mdi:memory MB data_size
       fi
       fond=$(runuser -u "$UTILISATEUR" -- tmux list-windows -t "=arriere-plan" 2>/dev/null | wc -l)
       encours=$(runuser -u "$UTILISATEUR" -- tmux list-panes -a -F '#{pane_current_command}' 2>/dev/null \
                 | grep -cvE '^(bash|sh|dash|zsh|fish)$' || true)
-      publier sensor.debian_onglets_arriere_plan "$(jq -nc --arg s "$fond" '{state: $s, attributes: {friendly_name: "Debian - Onglets en arrière-plan", icon: "mdi:tab", state_class: "measurement"}}')"
-      publier sensor.debian_commandes_en_cours "$(jq -nc --arg s "${encours:-0}" '{state: $s, attributes: {friendly_name: "Debian - Commandes en cours", icon: "mdi:console", state_class: "measurement"}}')"
+      capteur sensor.debian_background_tabs "$fond" "$T_CAPTEUR_FOND" mdi:tab "" ""
+      capteur sensor.debian_running_commands "${encours:-0}" "$T_CAPTEUR_EN_COURS" mdi:console "" ""
       sleep 60
     done
   ) &
 fi
 
-log "Interface web prête (barre latérale : Debian)"
-
-log "Prêt : ssh $UTILISATEUR@<adresse de Home Assistant> -p 2222"
+log "Web interface ready (sidebar: Debian)"
+log "Ready: ssh $UTILISATEUR@<Home Assistant address> -p 2222"
 exec /usr/sbin/sshd -D -e

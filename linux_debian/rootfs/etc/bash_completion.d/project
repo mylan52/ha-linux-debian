@@ -1,0 +1,6 @@
+# Completion of the "project" command (and its French alias "projet") with the folders of ~/projects
+_project() {
+  local IFS=$'\n'
+  COMPREPLY=($(compgen -W "$(ls -1 "$HOME/projects" 2>/dev/null)" -- "${COMP_WORDS[COMP_CWORD]}"))
+}
+complete -F _project project projet
