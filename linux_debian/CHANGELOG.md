@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.8.0
+- **Docker**, isolated in a small virtual machine with its own kernel (KVM): containers cannot see or touch
+  Home Assistant. New options for memory, cores, disk and the ports open on the home network.
+  `docker`, `docker compose` and `docker buildx` in the terminal; `docker-vm` command (state, console, shell, reset).
+- The app now uses the network of the machine (needed for the Docker ports). SSH still on port 2222; the terminal
+  and the code editor now only listen on local sockets.
+
 ## 1.7.0
 - **International**: the app follows the language and the time zone of Home Assistant (terminal, code editor,
   menus, notifications, messages), with new **Language** and **Time zone** options to override them.

@@ -42,6 +42,7 @@ Home Assistant OS est un système fermé : on ne peut pas y installer ses propre
 - **Tous les droits** : `sudo` sans mot de passe, `apt install` de n'importe quel paquet Debian.
 - **Outils de développement prêts** : git, GitHub CLI, Python et `uv`, Node.js LTS.
 - **Accès à Home Assistant** : la configuration (`/homeassistant`) en lecture et écriture, et l'API.
+- **Docker**, isolé dans une petite machine virtuelle avec son propre noyau : vos conteneurs ne peuvent pas toucher Home Assistant.
 - **Notifications** à la fin des longues commandes, **capteurs** dans Home Assistant, commandes lancées par les **automatisations**.
 - **Suit votre Home Assistant** : même langue (terminal, éditeur, menus) et même fuseau horaire, automatiquement.
 - **Rien ne se perd** : votre dossier personnel, vos paquets et vos réglages sont conservés aux redémarrages et aux mises à jour, et inclus dans les sauvegardes de Home Assistant.
@@ -53,7 +54,7 @@ Home Assistant OS est un système fermé : on ne peut pas y installer ses propre
 | **Home Assistant** | Home Assistant OS ou Supervised (il faut le menu **Paramètres › Applications**). Les installations « Container » et « Core » ne peuvent pas installer d'applications. |
 | **Matériel** | Raspberry Pi 4 ou 5 (ou autre machine ARM 64 bits). Les PC 64 bits (amd64) sont prévus mais pas encore testés. |
 | **Espace disque** | environ 3 Go |
-| **Mémoire** | environ 200 Mo, et 200 Mo de plus quand l'éditeur de code est ouvert |
+| **Mémoire** | environ 200 Mo, et 200 Mo de plus quand l'éditeur de code est ouvert, plus ce que vous donnez à Docker si vous l'activez (1 Go par défaut) |
 
 ## 3. Installation
 
@@ -107,6 +108,9 @@ Avant de démarrer l'application, ouvrez son onglet **Configuration**.
 | **Notifier les commandes de plus de (secondes)** | durée à partir de laquelle vous êtes prévenu de la fin d'une commande | 60 par défaut |
 | **Service de notification** | en plus de la notification de Home Assistant, prévient votre téléphone | par exemple `notify.mobile_app_mon_telephone` |
 | **Capteurs dans Home Assistant** | crée des capteurs (processeur, mémoire, onglets…) | |
+| **Docker (machine virtuelle isolée)** | active Docker (voir [Aller plus loin](#6-aller-plus-loin)) | désactivé par défaut |
+| **Docker : mémoire, cœurs, disque** | ressources de la machine virtuelle Docker | 1 Go, 1 cœur et 15 Go par défaut |
+| **Docker : ports ouverts sur le réseau** | ports de vos conteneurs joignables depuis votre réseau local | `8080`, ou `8081:80` pour le port 8081 → port 80 |
 
 > 🔒 Si vous n'utilisez que le terminal de la barre latérale, pas besoin de mot de passe ni de clé : l'accès passe par votre connexion à Home Assistant.
 > Le mot de passe ou la clé ne servent que pour le SSH.
@@ -206,6 +210,20 @@ Ils se désactivent avec l'option **Capteurs dans Home Assistant**.
 </details>
 
 <details>
+<summary><b>Docker</b></summary>
+
+Activez l'option **Docker** et redémarrez l'application. Docker tourne dans une petite machine virtuelle séparée, avec son propre noyau Linux :
+les conteneurs ne peuvent ni voir ni toucher Home Assistant, ses fichiers ou son réseau interne. Internet et votre réseau local restent joignables.
+
+- Le premier démarrage télécharge Debian (environ 400 Mo) et installe Docker : quelques minutes. `docker-vm` affiche l'avancement.
+- Ensuite, `docker` et `docker compose` s'utilisent normalement dans le terminal.
+- Pour joindre un conteneur depuis votre réseau, ajoutez son port dans **Docker : ports ouverts sur le réseau** (ex. `8080`), puis publiez-le : `docker run -p 8080:80 nginx`. Les autres ports restent fermés.
+- `docker-vm` (état), `docker-vm log` (console), `docker-vm ssh` (shell dans la machine virtuelle), `docker-vm reset` (efface tout).
+- Le disque de la machine virtuelle n'est pas inclus dans les sauvegardes de Home Assistant : gardez vos fichiers `docker-compose.yml` dans `~/projects`.
+- Nécessite la virtualisation matérielle (Raspberry Pi 4/5, la plupart des PC).
+</details>
+
+<details>
 <summary><b>Faire tourner un programme en permanence</b></summary>
 
 - `~/startup.sh` (rendez-le exécutable avec `chmod +x ~/startup.sh`) est lancé à chaque démarrage de l'application ; son journal est dans `~/startup.log`.
@@ -227,7 +245,7 @@ La documentation complète se trouve aussi dans l'onglet **Documentation** de l'
 ## 7. Mettre à jour, sauvegarder, désinstaller
 
 - **Mettre à jour** : quand une nouvelle version sort, Home Assistant la propose dans **Paramètres**. La mise à jour reconstruit l'application (quelques minutes). Votre dossier personnel, vos paquets et vos réglages sont conservés.
-- **Sauvegarder** : l'application fait partie des sauvegardes de Home Assistant. Les dossiers qui se recréent tout seuls (`node_modules`, `.venv`, caches) n'y sont pas inclus, pour garder des sauvegardes légères.
+- **Sauvegarder** : l'application fait partie des sauvegardes de Home Assistant. Les dossiers qui se recréent tout seuls (`node_modules`, `.venv`, caches, la machine virtuelle Docker) n'y sont pas inclus, pour garder des sauvegardes légères.
 - **Désinstaller** : ⚠️ la désinstallation **efface votre dossier personnel**, avec tous vos projets. Faites une sauvegarde avant, ou copiez vos projets ailleurs (par exemple dans `/share`).
 
 ## 8. En cas de problème
@@ -239,7 +257,8 @@ La documentation complète se trouve aussi dans l'onglet **Documentation** de l'
 | L'éditeur de code n'est pas dans votre langue | Rechargez la page de l'éditeur (`F5`). Les langues sans pack de langue officiel de VS Code restent en anglais. |
 | `su` refuse le mot de passe | C'est normal : utilisez `sudo commande`, ou `sudo -i` pour devenir root. |
 | `systemctl` ne marche pas | Il n'y a pas de systemd dans une application Home Assistant : utilisez `~/startup.sh` ou `crontab` (voir plus haut). |
-| Docker ou une interface graphique | Ce n'est pas possible dans une application Home Assistant. |
+| `docker` indique que Docker est désactivé ou en démarrage | Activez l'option **Docker** et redémarrez l'application ; au premier démarrage, patientez quelques minutes (`docker-vm` affiche l'avancement). |
+| Une interface graphique | Ce n'est pas possible dans une application Home Assistant. |
 | Un autre problème | Ouvrez un ticket dans l'onglet [Issues](https://github.com/mylan52/ha-linux-debian/issues), avec le journal de l'application (onglet **Journal**). |
 
 > ⚠️ **Sécurité** : cette application a un accès étendu à Home Assistant (configuration en écriture, API).
@@ -250,5 +269,5 @@ La documentation complète se trouve aussi dans l'onglet **Documentation** de l'
 Cette application ne contient le code d'aucun autre projet. À l'installation, elle télécharge depuis leurs sources officielles,
 en vérifiant leur empreinte, les logiciels suivants, chacun sous sa propre licence :
 Debian 12 et ses paquets, [ttyd](https://github.com/tsl0922/ttyd) (MIT), [code-server](https://github.com/coder/code-server) (MIT),
-[Node.js](https://nodejs.org) (MIT), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) et [GitHub CLI](https://github.com/cli/cli) (MIT).
+[Node.js](https://nodejs.org) (MIT), [QEMU](https://www.qemu.org) (GPL-2.0), [Docker](https://www.docker.com) (Apache-2.0, dans la machine virtuelle et son client), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) et [GitHub CLI](https://github.com/cli/cli) (MIT).
 Le détail est dans la [documentation](linux_debian/DOCS.fr.md#logiciels-tiers).

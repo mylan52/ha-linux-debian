@@ -35,3 +35,9 @@ case ";${PROMPT_COMMAND:-};" in
   *";__ld_apres_commande;"*) ;;
   *) PROMPT_COMMAND="__ld_apres_commande${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;;
 esac
+
+# Docker runs in the isolated virtual machine: a clear message while it is off or still starting
+docker() {
+  if [ ! -S /run/docker-vm/docker.sock ]; then docker-vm --court >&2; return 1; fi
+  command docker "$@"
+}

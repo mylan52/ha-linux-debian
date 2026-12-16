@@ -121,10 +121,33 @@ The command runs in a background tab named "backup" (visible with `⏸`), with a
 - `crontab -e` for scheduled tasks.
 - `tmux` for a session that goes on after you log out (the terminal of the sidebar already uses it).
 
+## Docker (isolated virtual machine)
+
+Turn on the **Docker** option, then restart the app. Docker then runs in a small separate virtual machine
+with its own Linux kernel (hardware virtualization, KVM): your containers can neither see nor touch
+Home Assistant, its files or its other apps. In the terminal, `docker` and `docker compose` work as usual.
+
+- **First start**: the app downloads the official Debian cloud image (about 400 MB, checksum verified)
+  and installs Docker from the official Docker repository. This takes a few minutes; `docker-vm` shows the progress.
+- **Resources**: the **memory**, **cores** and **disk** options (1 GB, 1 core and 15 GB by default). The disk only takes
+  the space really used; it can be made larger later, not smaller.
+- **Ports**: only the ports listed in **Docker: ports open on the network** are reachable from your home network,
+  at the address of Home Assistant. `8080` opens the same port; `8081:80` opens port 8081 for port 80 of the virtual
+  machine. Publish the container on that port as usual (`docker run -p 8080:80 …`). Every other port stays closed.
+  Ports used by Home Assistant (8123, 2222…) are refused.
+- `docker-vm` shows the state; `docker-vm log` the console of the virtual machine; `docker-vm ssh` opens a shell
+  inside it; `docker-vm reset` erases it (all containers, images and volumes) at the next start.
+- **Backups**: the disk of the virtual machine is not included in Home Assistant backups (it is large and rebuilds
+  itself). Keep your `docker-compose.yml` files and data you care about in `~/projects`, which is backed up.
+- The internal network of Home Assistant (Supervisor, other apps) is closed to the virtual machine and its
+  containers; Internet and your home network stay reachable, as for any device on your network.
+- When the app stops, the virtual machine is shut down cleanly.
+- Needs a machine with hardware virtualization (Raspberry Pi 4/5, most PCs; turn it on in the BIOS if needed).
+
 ## Limits (inherent to apps)
 
 - No `systemd` / `systemctl`: use `~/startup.sh` or `crontab` (`@reboot`).
-- No Docker inside Debian.
+- Docker only in its isolated virtual machine (see above).
 - No graphical interface.
 
 ## Third-party software
@@ -137,6 +160,9 @@ software downloaded from its official sources, each under its own licence.
 | Debian 12 and its packages (OpenSSH, tmux, git, Python…) | system | official `debian:bookworm` image and Debian repositories (tmux from `bookworm-backports`) | free licences of each package (see `/usr/share/doc/*/copyright`) |
 | [ttyd](https://github.com/tsl0922/ttyd) 1.7.7 | web terminal | release published on GitHub, SHA-256 checksum verified | MIT |
 | [code-server](https://github.com/coder/code-server) 4.131.0 | VS Code editor | release published on GitHub, SHA-256 checksum verified | MIT |
+| [QEMU](https://www.qemu.org) | Docker virtual machine | Debian packages | GPL-2.0 |
+| [Docker](https://www.docker.com) CLI, Compose, Buildx | `docker` command | download.docker.com, repository signing key verified | Apache-2.0 |
+| Debian 12 cloud image, Docker Engine | inside the Docker virtual machine (downloaded at the first start) | cloud.debian.org (SHA512 verified), download.docker.com | DFSG licences, Apache-2.0 |
 | [Node.js](https://nodejs.org) 26 LTS | JavaScript | nodejs.org, SHASUMS256 checksum verified | MIT |
 | [uv](https://github.com/astral-sh/uv) 0.13.15 | Python | release published on GitHub, SHA-256 checksum verified | MIT / Apache-2.0 |
 | [GitHub CLI](https://github.com/cli/cli) 2.107.0 | GitHub | release published on GitHub, SHA-256 checksum verified | MIT |

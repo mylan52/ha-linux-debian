@@ -29,5 +29,18 @@ configuration:
   capteurs:
     name: Sensors in Home Assistant
     description: Publishes CPU and memory usage and the state of the tabs.
-network:
-  22/tcp: Debian SSH port (ssh user@home-assistant-address -p 2222)
+  docker:
+    name: Docker (isolated virtual machine)
+    description: Runs Docker in a small separate virtual machine with its own kernel. Your containers can neither see nor touch Home Assistant. The first start downloads Debian and installs Docker (a few minutes).
+  docker_memoire:
+    name: "Docker: memory (MB)"
+    description: Memory reserved for the Docker virtual machine.
+  docker_processeurs:
+    name: "Docker: cores"
+    description: Number of processor cores given to the Docker virtual machine.
+  docker_disque:
+    name: "Docker: disk (GB)"
+    description: Maximum size of the disk for containers and images. Only the space really used is taken. The disk can grow but not shrink.
+  docker_ports:
+    name: "Docker: ports open on the network"
+    description: "Ports reachable from your home network: 8080 (same port) or 8081:80 (Home Assistant port : virtual machine port). All other ports stay closed."

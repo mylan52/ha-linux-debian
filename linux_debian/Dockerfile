@@ -10,11 +10,16 @@ RUN apt-get update \
       unzip zip tar rsync cron screen bash-completion locales tzdata \
       man-db manpages manpages-fr manpages-dev \
       python3 python3-pip python3-venv build-essential xz-utils nginx \
+      qemu-utils genisoimage openssh-client \
  && sed -i -E 's/^# *((en_US|fr_FR)\.UTF-8 UTF-8)/\1/' /etc/locale.gen \
  && locale-gen \
  && echo 'deb http://deb.debian.org/debian bookworm-backports main' > /etc/apt/sources.list.d/backports.list \
  && apt-get update \
  && apt-get install -y --no-install-recommends -t bookworm-backports tmux \
+ && case "$(dpkg --print-architecture)" in \
+      arm64) apt-get install -y --no-install-recommends qemu-system-arm qemu-efi-aarch64 ;; \
+      amd64) apt-get install -y --no-install-recommends qemu-system-x86 ovmf ;; \
+    esac \
  && rm -rf /var/lib/apt/lists/* \
  && mkdir -p /run/sshd \
  && apt-mark showmanual | sort > /etc/paquets-de-base.txt \
@@ -72,8 +77,19 @@ RUN set -e; \
     rm -rf /tmp/*; \
     code-server --version; node --version; npm --version; uv --version; gh --version | head -1
 
+# Docker client (official Docker repository, signing key fingerprint checked).
+# The Docker engine itself runs in the isolated virtual machine (see docker-vm).
+RUN install -m 0755 -d /etc/apt/keyrings \
+ && curl -fsSL https://download.docker.com/linux/debian/gpg -o /tmp/docker.asc \
+ && gpg --show-keys --with-colons /tmp/docker.asc | grep -q '^fpr:::::::::9DC858229FC7DD38854AE2D88D81803C0EBFCD88:' \
+ && gpg --dearmor -o /etc/apt/keyrings/docker.gpg /tmp/docker.asc && rm /tmp/docker.asc \
+ && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends docker-ce-cli docker-buildx-plugin docker-compose-plugin \
+ && rm -rf /var/lib/apt/lists/*
+
 COPY rootfs/ /
-RUN chmod 755 /usr/bin/project /usr/bin/onglets /usr/bin/config-github \
+RUN chmod 755 /usr/bin/project /usr/bin/onglets /usr/bin/config-github /usr/bin/docker-vm \
  && rm -f /etc/nginx/sites-enabled/default
 
 COPY run.sh /run.sh

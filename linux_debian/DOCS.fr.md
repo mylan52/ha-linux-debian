@@ -122,10 +122,33 @@ notification à la fin. `input` peut aussi être simplement la commande.
 - `crontab -e` pour les tâches planifiées.
 - `tmux` pour une session qui continue après la déconnexion (le terminal de la barre latérale l'utilise déjà).
 
+## Docker (machine virtuelle isolée)
+
+Activez l'option **Docker**, puis redémarrez l'application. Docker tourne alors dans une petite machine virtuelle
+séparée, avec son propre noyau Linux (virtualisation matérielle, KVM) : vos conteneurs ne peuvent ni voir ni toucher
+Home Assistant, ses fichiers ou ses autres applications. Dans le terminal, `docker` et `docker compose` fonctionnent normalement.
+
+- **Premier démarrage** : l'application télécharge l'image cloud officielle de Debian (environ 400 Mo, somme de contrôle
+  vérifiée) et installe Docker depuis le dépôt officiel de Docker. Cela prend quelques minutes ; `docker-vm` affiche l'avancement.
+- **Ressources** : options **mémoire**, **cœurs** et **disque** (1 Go, 1 cœur et 15 Go par défaut). Le disque n'occupe
+  que la place réellement utilisée ; il peut être agrandi plus tard, pas réduit.
+- **Ports** : seuls les ports indiqués dans **Docker : ports ouverts sur le réseau** sont joignables depuis votre réseau
+  local, à l'adresse de Home Assistant. `8080` ouvre le même port ; `8081:80` ouvre le port 8081 vers le port 80 de la
+  machine virtuelle. Publiez le conteneur sur ce port comme d'habitude (`docker run -p 8080:80 …`). Tous les autres ports
+  restent fermés. Les ports utilisés par Home Assistant (8123, 2222…) sont refusés.
+- `docker-vm` affiche l'état ; `docker-vm log` la console de la machine virtuelle ; `docker-vm ssh` ouvre un shell
+  à l'intérieur ; `docker-vm reset` l'efface (tous les conteneurs, images et volumes) au prochain démarrage.
+- **Sauvegardes** : le disque de la machine virtuelle n'est pas inclus dans les sauvegardes de Home Assistant (il est
+  volumineux et se reconstruit). Gardez vos fichiers `docker-compose.yml` et les données importantes dans `~/projects`, qui est sauvegardé.
+- Le réseau interne de Home Assistant (Supervisor, autres applications) est fermé à la machine virtuelle et à ses
+  conteneurs ; Internet et votre réseau local restent joignables, comme pour n'importe quel appareil du réseau.
+- À l'arrêt de l'application, la machine virtuelle est éteinte proprement.
+- Nécessite une machine avec virtualisation matérielle (Raspberry Pi 4/5, la plupart des PC ; à activer dans le BIOS si besoin).
+
 ## Limites (propres aux applications)
 
 - Pas de `systemd` / `systemctl` : utilisez `~/startup.sh` ou `crontab` (`@reboot`).
-- Pas de Docker à l'intérieur de la Debian.
+- Docker uniquement dans sa machine virtuelle isolée (voir plus haut).
 - Pas d'interface graphique.
 
 ## Logiciels tiers
@@ -138,6 +161,9 @@ des logiciels téléchargés depuis leurs sources officielles, chacun sous sa pr
 | Debian 12 et ses paquets (OpenSSH, tmux, git, Python…) | système | image officielle `debian:bookworm` et dépôts Debian (tmux depuis `bookworm-backports`) | licences libres de chaque paquet (voir `/usr/share/doc/*/copyright`) |
 | [ttyd](https://github.com/tsl0922/ttyd) 1.7.7 | terminal web | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |
 | [code-server](https://github.com/coder/code-server) 4.131.0 | éditeur VS Code | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |
+| [QEMU](https://www.qemu.org) | machine virtuelle Docker | paquets Debian | GPL-2.0 |
+| [Docker](https://www.docker.com) CLI, Compose, Buildx | commande `docker` | download.docker.com, clé de signature du dépôt vérifiée | Apache-2.0 |
+| Image cloud Debian 12, Docker Engine | dans la machine virtuelle Docker (téléchargés au premier démarrage) | cloud.debian.org (SHA512 vérifié), download.docker.com | licences DFSG, Apache-2.0 |
 | [Node.js](https://nodejs.org) 26 LTS | JavaScript | nodejs.org, empreinte SHASUMS256 vérifiée | MIT |
 | [uv](https://github.com/astral-sh/uv) 0.13.15 | Python | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT / Apache-2.0 |
 | [GitHub CLI](https://github.com/cli/cli) 2.107.0 | GitHub | version publiée sur GitHub, empreinte SHA-256 vérifiée | MIT |

@@ -12,6 +12,7 @@ EDITEUR=$(jq -r 'if .editeur_code == false then "non" else "oui" end' "$OPTS")
 CAPTEURS=$(jq -r 'if .capteurs == false then "non" else "oui" end' "$OPTS")
 SEUIL=$(jq -r '.notification_apres_secondes // 60' "$OPTS")
 NOTIFIER=$(jq -r '.service_notification // ""' "$OPTS")
+DOCKER=$(jq -r 'if .docker == true then "oui" else "non" end' "$OPTS")
 mkdir -p /etc/linux-debian
 
 api() { curl -fsS -m 10 -H "Authorization: Bearer ${SUPERVISOR_TOKEN:-}" "$1" 2>/dev/null; }
@@ -117,8 +118,9 @@ else
 fi
 chmod 600 /etc/ssh/ssh_host_*_key
 
+# The app uses the network of the machine (for the Docker ports): SSH listens on 2222
 cat > /etc/ssh/sshd_config.d/addon.conf <<CONF
-Port 22
+Port 2222
 PermitRootLogin no
 PasswordAuthentication $PASSWORD_AUTH
 KbdInteractiveAuthentication no
@@ -136,6 +138,7 @@ export HA_URL="http://supervisor/core"
 export HA_TOKEN="\$SUPERVISOR_TOKEN"
 export TZ="$FUSEAU"
 export LANG="$LOCALE" LC_ALL="$LOCALE"
+export DOCKER_HOST="unix:///run/docker-vm/docker.sock"
 alias ha-api='curl -s -H "Authorization: Bearer \$SUPERVISOR_TOKEN" -H "Content-Type: application/json"'
 PROFILE
 chmod 644 /etc/profile.d/homeassistant.sh
@@ -159,6 +162,10 @@ set -g status-left "#{?#{!=:#{@masques},0},#[fg=colour214#,bold] ⏸ #{@masques}
 bind -n M-r command-prompt -I "#W" -p "$T_TMUX_NOM_ONGLET" "rename-window -- '%%'"
 TMUX
 chmod 644 /etc/linux-debian/tmux-langue.conf
+
+# Local sockets of the terminal and the editor (never reachable from the network), nginx as the user
+mkdir -p /run/ld && chown "$UTILISATEUR:$UTILISATEUR" /run/ld && chmod 700 /run/ld
+sed -i "s/^user .*;/user $UTILISATEUR;/" /etc/nginx/nginx.conf
 
 # Web page (Terminal / Code editor tabs), in the chosen language
 mkdir -p /usr/share/linux-debian/www
@@ -212,17 +219,19 @@ done
 UID_U=$(id -u "$UTILISATEUR"); GID_U=$(id -g "$UTILISATEUR")
 ENV_U=(env -i HOME="$HOME_DIR" USER="$UTILISATEUR" LOGNAME="$UTILISATEUR" SHELL=/bin/bash
        PATH=/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
-       TERM=xterm-256color LANG="$LOCALE" LC_ALL="$LOCALE" TZ="$FUSEAU")
+       TERM=xterm-256color LANG="$LOCALE" LC_ALL="$LOCALE" TZ="$FUSEAU"
+       DOCKER_HOST="unix:///run/docker-vm/docker.sock")
 en_utilisateur() { runuser -u "$UTILISATEUR" -- "${ENV_U[@]}" SUPERVISOR_TOKEN="${SUPERVISOR_TOKEN:-}" "$@"; }
 
 # Web interface (Home Assistant sidebar, through Ingress): nginx on port 7681
-#   /terminal/ : ttyd + tmux (session "web": tabs, commands keep running when the page is closed;
+#   /terminal/ : ttyd + tmux, on a local socket (session "web": tabs, commands keep running when the page is closed;
 #                -D: the last page opened takes over)
 #   /code/     : VS Code editor (code-server)
 # Each service is restarted automatically if it stops.
 (
   while true; do
-    ttyd --port 7682 --interface lo --base-path /terminal --writable \
+    rm -f /run/ld/ttyd.sock
+    ttyd --interface /run/ld/ttyd.sock --socket-owner "$UTILISATEUR:$UTILISATEUR" --base-path /terminal --writable \
       --uid "$UID_U" --gid "$GID_U" --cwd "$HOME_DIR" \
       -t titleFixed=Debian -t fontSize=15 -t disableLeaveAlert=true \
       "${ENV_U[@]}" /usr/bin/tmux new -A -D -s web
@@ -287,7 +296,8 @@ REGLAGES_CODE
       fi
     fi
     while true; do
-      en_utilisateur code-server --bind-addr 127.0.0.1:7683 --auth none --locale "$VS_LOCALE" \
+      rm -f /run/ld/code.sock
+      en_utilisateur code-server --socket /run/ld/code.sock --socket-mode 600 --auth none --locale "$VS_LOCALE" \
         --disable-telemetry --disable-update-check --disable-workspace-trust \
         --user-data-dir "$CS_DIR" --extensions-dir "$CS_DIR/extensions" \
         "$HOME_DIR/projects" >> /tmp/code-server.log 2>&1
@@ -350,6 +360,35 @@ if [ "$CAPTEURS" = "oui" ]; then
   ) &
 fi
 
+# Docker, isolated in a small virtual machine (see docker-vm)
+mkdir -p /run/docker-vm && chown "$UTILISATEUR:$UTILISATEUR" /run/docker-vm && chmod 750 /run/docker-vm
+cat > /etc/linux-debian/docker.conf <<DOCKERCONF
+DOCKER_ACTIF=$DOCKER
+DOCKER_UTILISATEUR=$UTILISATEUR
+DOCKER_MEMOIRE=$(jq -r '.docker_memoire // 1024' "$OPTS")
+DOCKER_PROCESSEURS=$(jq -r '.docker_processeurs // 1' "$OPTS")
+DOCKER_DISQUE=$(jq -r '.docker_disque // 15' "$OPTS")
+DOCKER_PORTS="$(jq -r '[.docker_ports[]? | tostring | gsub("[^0-9:]"; "")] | join(" ")' "$OPTS")"
+DOCKER_FUSEAU=$FUSEAU
+DOCKERCONF
+chmod 644 /etc/linux-debian/docker.conf
+if [ "$DOCKER" = "oui" ]; then
+  /usr/bin/docker-vm start &
+  ( sleep 20; en_utilisateur /usr/bin/docker-vm tunnel ) &
+fi
+
 log "Web interface ready (sidebar: Debian)"
 log "Ready: ssh $UTILISATEUR@<Home Assistant address> -p 2222"
-exec /usr/sbin/sshd -D -e
+/usr/sbin/sshd -D -e &
+SSHD=$!
+
+# Clean stop: the Docker virtual machine is shut down properly before the app stops
+arret() {
+  log "Stopping"
+  [ "$DOCKER" = "oui" ] && /usr/bin/docker-vm stop
+  kill "$SSHD" 2>/dev/null
+  nginx -s quit 2>/dev/null
+  exit 0
+}
+trap arret TERM INT
+wait "$SSHD"

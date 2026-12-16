@@ -42,6 +42,7 @@ Home Assistant OS is a closed system: you cannot install your own tools on it.
 - **Full rights**: password-less `sudo`, `apt install` of any Debian package.
 - **Developer tools ready to use**: git, GitHub CLI, Python with `uv`, Node.js LTS.
 - **Access to Home Assistant**: its configuration (`/homeassistant`, read and write) and its API.
+- **Docker**, isolated in a small virtual machine with its own kernel: your containers cannot touch Home Assistant.
 - **Notifications** when long commands finish, **sensors** in Home Assistant, commands started by **automations**.
 - **Follows your Home Assistant**: same language (terminal, editor, menus) and same time zone, automatically.
 - **Nothing gets lost**: your home folder, packages and settings survive restarts and updates, and are part of Home Assistant backups.
@@ -53,7 +54,7 @@ Home Assistant OS is a closed system: you cannot install your own tools on it.
 | **Home Assistant** | Home Assistant OS or Supervised (you need the **Settings › Apps** menu). "Container" and "Core" installations cannot install apps. |
 | **Hardware** | Raspberry Pi 4 or 5 (or another 64-bit ARM machine). 64-bit PCs (amd64) are supported but not tested yet. |
 | **Disk space** | about 3 GB |
-| **Memory** | about 200 MB, plus 200 MB while the code editor is open |
+| **Memory** | about 200 MB, plus 200 MB while the code editor is open, plus what you give Docker if you turn it on (1 GB by default) |
 
 ## 3. Installation
 
@@ -107,6 +108,9 @@ Before starting the app, open its **Configuration** tab.
 | **Notify commands longer than (seconds)** | from which duration you are told that a command has finished | 60 by default |
 | **Notification service** | also notifies your phone, on top of the Home Assistant notification | e.g. `notify.mobile_app_my_phone` |
 | **Sensors in Home Assistant** | creates sensors (CPU, memory, tabs…) | |
+| **Docker (isolated virtual machine)** | turns Docker on (see [Going further](#6-going-further)) | off by default |
+| **Docker: memory, cores, disk** | resources of the Docker virtual machine | 1 GB, 1 core and 15 GB by default |
+| **Docker: ports open on the network** | ports of your containers reachable from your home network | `8080`, or `8081:80` for port 8081 → port 80 |
 
 > 🔒 If you only use the terminal in the sidebar, you need neither a password nor a key: access goes through your Home Assistant login.
 > The password or the key are only used for SSH.
@@ -206,6 +210,20 @@ Turn them off with the **Sensors in Home Assistant** option.
 </details>
 
 <details>
+<summary><b>Docker</b></summary>
+
+Turn on the **Docker** option and restart the app. Docker runs in a small separate virtual machine with its own Linux kernel:
+containers can neither see nor touch Home Assistant, its files or its internal network. Internet and your home network stay reachable.
+
+- The first start downloads Debian (about 400 MB) and installs Docker: a few minutes. `docker-vm` shows the progress.
+- Then `docker` and `docker compose` work as usual in the terminal.
+- To reach a container from your network, add its port to **Docker: ports open on the network** (e.g. `8080`), then publish it: `docker run -p 8080:80 nginx`. Other ports stay closed.
+- `docker-vm` (state), `docker-vm log` (console), `docker-vm ssh` (shell in the virtual machine), `docker-vm reset` (erases everything).
+- The disk of the virtual machine is not part of Home Assistant backups: keep your `docker-compose.yml` files in `~/projects`.
+- Needs hardware virtualization (Raspberry Pi 4/5, most PCs).
+</details>
+
+<details>
 <summary><b>Running a program permanently</b></summary>
 
 - `~/startup.sh` (make it executable with `chmod +x ~/startup.sh`) is started every time the app starts; its log is in `~/startup.log`.
@@ -227,7 +245,7 @@ The full documentation is also in the **Documentation** tab of the app.
 ## 7. Updating, backing up, uninstalling
 
 - **Updating**: when a new version is out, Home Assistant offers it in **Settings**. The update rebuilds the app (a few minutes). Your home folder, packages and settings are kept.
-- **Backing up**: the app is part of Home Assistant backups. Folders that rebuild themselves (`node_modules`, `.venv`, caches) are left out, to keep backups small.
+- **Backing up**: the app is part of Home Assistant backups. Folders that rebuild themselves (`node_modules`, `.venv`, caches, the Docker virtual machine) are left out, to keep backups small.
 - **Uninstalling**: ⚠️ uninstalling **erases your home folder**, with all your projects. Make a backup first, or copy your projects elsewhere (for example to `/share`).
 
 ## 8. Troubleshooting
@@ -239,7 +257,8 @@ The full documentation is also in the **Documentation** tab of the app.
 | The code editor is not in your language | Reload the editor page (`F5`). Languages without an official VS Code language pack stay in English. |
 | `su` refuses the password | This is normal: use `sudo command`, or `sudo -i` to become root. |
 | `systemctl` does not work | There is no systemd in a Home Assistant app: use `~/startup.sh` or `crontab` (see above). |
-| Docker or a graphical interface | Not possible inside a Home Assistant app. |
+| `docker` says that Docker is turned off or starting | Turn on the **Docker** option and restart the app; at the first start, wait a few minutes (`docker-vm` shows the progress). |
+| A graphical interface | Not possible inside a Home Assistant app. |
 | Something else | Open an issue in the [Issues](https://github.com/mylan52/ha-linux-debian/issues) tab, with the log of the app (**Log** tab). |
 
 > ⚠️ **Security**: this app has wide access to Home Assistant (configuration in write mode, API).
@@ -250,5 +269,5 @@ The full documentation is also in the **Documentation** tab of the app.
 This app contains the code of no other project. When it is installed, it downloads the following software from its official sources,
 checking its checksum, each under its own licence:
 Debian 12 and its packages, [ttyd](https://github.com/tsl0922/ttyd) (MIT), [code-server](https://github.com/coder/code-server) (MIT),
-[Node.js](https://nodejs.org) (MIT), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) and [GitHub CLI](https://github.com/cli/cli) (MIT).
+[Node.js](https://nodejs.org) (MIT), [QEMU](https://www.qemu.org) (GPL-2.0), [Docker](https://www.docker.com) (Apache-2.0, in the virtual machine and its client), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) and [GitHub CLI](https://github.com/cli/cli) (MIT).
 Details are in the [documentation](linux_debian/DOCS.md#third-party-software).

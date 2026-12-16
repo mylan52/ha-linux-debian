@@ -1,0 +1,212 @@
+#!/bin/bash
+# docker-vm: the isolated virtual machine that runs Docker for the "Linux Debian" app.
+# Docker runs in a small Debian virtual machine (KVM) with its own kernel: containers
+# cannot see or touch Home Assistant. The "docker" command of the terminal talks to it
+# through an SSH tunnel (socket /run/docker-vm/docker.sock).
+#
+#   docker-vm             state of the virtual machine (also: docker-vm status)
+#   docker-vm log         follows the console of the virtual machine
+#   docker-vm ssh         opens a shell inside the virtual machine
+#   docker-vm reset       erases the virtual machine (containers, images, volumes)
+#   (start, stop and tunnel are used by the app itself)
+set -u
+. /usr/share/linux-debian/textes.sh
+[ -r /etc/linux-debian/docker.conf ] && . /etc/linux-debian/docker.conf
+D=/data/docker-vm          # disk, firmware variables, key, console (persistent)
+R=/run/docker-vm           # sockets and state (temporary)
+ETAT="$R/etat"
+SSH_OPTS=(-F /dev/null -i "$R/cle" -p 2223 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+          -o LogLevel=ERROR -o ConnectTimeout=5 -o BatchMode=yes)
+
+log() { echo "[docker-vm] $*"; }
+etat() { echo "$1" > "$ETAT" 2>/dev/null; }
+
+architecture() {
+  case "$(uname -m)" in
+    aarch64) ARCH=arm64; QEMU=qemu-system-aarch64
+             FW_CODE=/usr/share/AAVMF/AAVMF_CODE.fd; FW_VARS=/usr/share/AAVMF/AAVMF_VARS.fd
+             MACHINE=(-machine virt,gic-version=host) ;;
+    x86_64)  ARCH=amd64; QEMU=qemu-system-x86_64
+             FW_CODE=/usr/share/OVMF/OVMF_CODE_4M.fd; FW_VARS=/usr/share/OVMF/OVMF_VARS_4M.fd
+             MACHINE=(-machine q35) ;;
+    *) log "unsupported architecture"; exit 1 ;;
+  esac
+}
+
+# Ports opened to the home network: "8080" (same port) or "8081:80" (Pi port : port in the VM)
+redirections() {
+  FWD=""; PORTS_OUVERTS=()
+  local p hote vm
+  for p in ${DOCKER_PORTS:-}; do
+    if [[ "$p" =~ ^([0-9]+)(:([0-9]+))?$ ]]; then
+      hote=${BASH_REMATCH[1]}; vm=${BASH_REMATCH[3]:-$hote}
+    else log "port ignored (expected 8080 or 8081:80): $p"; continue; fi
+    if (( hote < 1024 || hote > 65535 || vm < 1 || vm > 65535 )); then log "port ignored (out of range): $p"; continue; fi
+    case " 2222 2223 7681 8123 " in *" $hote "*) log "port ignored (used by Home Assistant or the app): $hote"; continue ;; esac
+    if ss -ltnH "sport = :$hote" 2>/dev/null | grep -q .; then log "port ignored (already used on this machine): $hote"; continue; fi
+    FWD+=",hostfwd=tcp::$hote-:$vm"; PORTS_OUVERTS+=("$hote→$vm")
+  done
+}
+
+preparer() {
+  architecture
+  mkdir -p "$D/base" "$R"
+  chown "$DOCKER_UTILISATEUR:$DOCKER_UTILISATEUR" "$R"; chmod 750 "$R"
+  touch "$ETAT"; chown "$DOCKER_UTILISATEUR" "$ETAT"
+  if [ ! -e /dev/kvm ]; then log "$T_DVM_PAS_KVM"; etat erreur; return 1; fi
+  # Reset asked with "docker-vm reset": the virtual machine starts again from scratch
+  if [ -f "$D/a-reinitialiser" ]; then
+    log "reset: erasing the virtual machine"; rm -f "$D/disque.qcow2" "$D/efivars.fd" "$D/console.log" "$D/a-reinitialiser"
+  fi
+  # Key of the tunnel (created once)
+  [ -f "$D/cle" ] || ssh-keygen -q -t ed25519 -N "" -C docker-vm -f "$D/cle"
+  install -m 600 -o "$DOCKER_UTILISATEUR" -g "$DOCKER_UTILISATEUR" "$D/cle" "$R/cle"
+  # Official Debian cloud image, checksum verified (downloaded at the first start only)
+  local nom="debian-12-genericcloud-$ARCH.qcow2" url=https://cloud.debian.org/images/cloud/bookworm/latest
+  if [ ! -f "$D/disque.qcow2" ]; then
+    if [ ! -f "$D/base/$nom" ]; then
+      etat telechargement; log "$T_DVM_TELECHARGEMENT"
+      curl -fsSL "$url/SHA512SUMS" -o "$D/base/SHA512SUMS" \
+        && curl -fsSL "$url/$nom" -o "$D/base/$nom.part" \
+        && (cd "$D/base" && mv "$nom.part" "$nom" && grep " $nom\$" SHA512SUMS | sha512sum -c - >/dev/null) \
+        || { log "download of the Debian image failed"; rm -f "$D/base/$nom" "$D/base/$nom.part"; etat erreur; return 1; }
+    fi
+    cp "$D/base/$nom" "$D/disque.qcow2.part" && mv "$D/disque.qcow2.part" "$D/disque.qcow2"
+  fi
+  # Disk size (thin: only the space really used is taken; it can grow, never shrink)
+  local actuel
+  actuel=$(qemu-img info --output=json "$D/disque.qcow2" | jq -r '."virtual-size"')
+  if (( actuel < DOCKER_DISQUE * 1024 * 1024 * 1024 )); then
+    qemu-img resize -q "$D/disque.qcow2" "${DOCKER_DISQUE}G"
+  elif (( actuel > DOCKER_DISQUE * 1024 * 1024 * 1024 )); then
+    log "the disk of the virtual machine cannot be made smaller ($((actuel / 1073741824)) GB kept)"
+  fi
+  [ -f "$D/efivars.fd" ] || cp "$FW_VARS" "$D/efivars.fd"
+  # First-boot settings (cloud-init): admin account with the tunnel key, official Docker
+  local pub; pub=$(cat "$D/cle.pub")
+  mkdir -p "$R/seed"
+  cat > "$R/seed/meta-data" <<EOF
+instance-id: linux-debian-docker
+local-hostname: docker
+EOF
+  cat > "$R/seed/user-data" <<EOF
+#cloud-config
+timezone: ${DOCKER_FUSEAU:-UTC}
+users:
+  - name: admin
+    groups: [sudo]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    lock_passwd: true
+    ssh_authorized_keys: ["$pub"]
+ssh_pwauth: false
+package_update: true
+packages: [ca-certificates, curl, gnupg, nftables]
+write_files:
+  - path: /etc/docker/daemon.json
+    content: '{"log-driver": "local", "log-opts": {"max-size": "10m"}}'
+runcmd:
+  - [sh, -c, 'install -m 0755 -d /etc/apt/keyrings && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc && echo "deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" > /etc/apt/sources.list.d/docker.list && apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin && usermod -aG docker admin && touch /var/lib/linux-debian-ready']
+EOF
+  genisoimage -quiet -output "$R/seed.iso" -volid cidata -joliet -rock "$R/seed/user-data" "$R/seed/meta-data"
+  redirections
+}
+
+# Runs the virtual machine, and starts it again if it stops by itself
+demarrer() {
+  preparer || return 1
+  log "$(printf "$T_DVM_RESUME" "$DOCKER_MEMOIRE" "$DOCKER_PROCESSEURS" "$DOCKER_DISQUE" "${PORTS_OUVERTS[*]:-$T_DVM_AUCUN_PORT}")"
+  rm -f "$R/arret"
+  while [ ! -f "$R/arret" ]; do
+    etat demarrage
+    "$QEMU" -name docker "${MACHINE[@]}" -accel kvm -cpu host \
+      -smp "$DOCKER_PROCESSEURS" -m "${DOCKER_MEMOIRE}M" \
+      -drive if=pflash,format=raw,readonly=on,file="$FW_CODE" \
+      -drive if=pflash,format=raw,file="$D/efivars.fd" \
+      -drive if=virtio,format=qcow2,file="$D/disque.qcow2",discard=unmap \
+      -drive if=virtio,format=raw,readonly=on,file="$R/seed.iso" \
+      -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:2223-:22$FWD" -device virtio-net-pci,netdev=net0,romfile= \
+      -device virtio-rng-pci -display none -monitor none \
+      -serial file:"$D/console.log" -qmp unix:"$R/qmp.sock",server=on,wait=off
+    [ -f "$R/arret" ] && break
+    etat erreur; log "the virtual machine stopped, restarting in 10 s"; sleep 10
+  done
+  etat arrete
+}
+
+# Tunnel to the Docker of the virtual machine (runs as the user, restarted if it drops)
+tunnel() {
+  local premiere=1
+  while [ ! -f "$R/arret" ]; do
+    if ssh "${SSH_OPTS[@]}" admin@127.0.0.1 test -f /var/lib/linux-debian-ready 2>/dev/null; then
+      if [ "$premiere" = 1 ]; then
+        # Closes the internal network of Home Assistant (Supervisor, other apps) and the loopback of the
+        # machine to the virtual machine and its containers; Internet and the home network stay reachable.
+        ssh "${SSH_OPTS[@]}" admin@127.0.0.1 "sudo nft -f - && sudo timedatectl set-timezone '${DOCKER_FUSEAU:-UTC}'" <<'NFT' \
+          || { echo "[docker-vm] firewall of the virtual machine could not be set, Docker not connected"; sleep 30; continue; }
+table inet linux_debian_isolation
+delete table inet linux_debian_isolation
+table inet linux_debian_isolation {
+  set ferme { type ipv4_addr; flags interval; elements = { 10.0.2.2, 172.30.32.0/23, 172.30.232.0/23 } }
+  chain sortie { type filter hook output priority -10; ct state established,related accept; ip daddr @ferme drop; }
+  chain transit { type filter hook forward priority -10; ct state established,related accept; ip daddr @ferme drop; }
+}
+NFT
+        premiere=0
+      fi
+      rm -f "$R/docker.sock"
+      etat pret
+      ssh "${SSH_OPTS[@]}" -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o StreamLocalBindUnlink=yes \
+        -N -L "$R/docker.sock:/var/run/docker.sock" admin@127.0.0.1
+      rm -f "$R/docker.sock"
+    elif ssh "${SSH_OPTS[@]}" admin@127.0.0.1 true 2>/dev/null; then
+      [ "$(cat "$ETAT" 2>/dev/null)" = installation ] || { etat installation; echo "[docker-vm] $T_DVM_INSTALLATION"; }
+    fi
+    sleep 5
+  done
+}
+
+# Clean shutdown (called when the app stops)
+arreter() {
+  touch "$R/arret"
+  [ -S "$R/qmp.sock" ] || return 0
+  log "$T_DVM_ARRET"
+  python3 - "$R/qmp.sock" <<'PY' 2>/dev/null
+import json, socket, sys, time
+s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); f = s.makefile("rw")
+f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
+f.write(json.dumps({"execute": "system_powerdown"}) + "\n"); f.flush()
+PY
+  for _ in $(seq 1 40); do pgrep -f "qemu-system.*-name docker" >/dev/null || return 0; sleep 1; done
+  pkill -f "qemu-system.*-name docker"
+}
+
+statut() {
+  if [ "${DOCKER_ACTIF:-non}" != oui ]; then echo "$T_DVM_DESACTIVE"; return 1; fi
+  case "$(cat "$ETAT" 2>/dev/null)" in
+    pret)            echo "✓ $T_DVM_PRET" ;;
+    telechargement)  echo "… $T_DVM_TELECHARGEMENT" ;;
+    installation)    echo "… $T_DVM_INSTALLATION" ;;
+    demarrage|"")    echo "… $T_DVM_DEMARRAGE" ;;
+    arrete)          echo "$T_DVM_ARRETE" ;;
+    *)               echo "✗ $T_DVM_ERREUR" ;;
+  esac
+  [ "${1:-}" = --court ] && return 0
+  printf "$T_DVM_RESUME\n" "$DOCKER_MEMOIRE" "$DOCKER_PROCESSEURS" "$DOCKER_DISQUE" "${DOCKER_PORTS:-$T_DVM_AUCUN_PORT}"
+  [ -S "$R/docker.sock" ] && DOCKER_HOST="unix://$R/docker.sock" docker info --format '{{.ServerVersion}} · {{.Containers}} container(s), {{.Images}} image(s)' 2>/dev/null | sed 's/^/Docker /'
+}
+
+case "${1:-status}" in
+  start)  demarrer ;;
+  stop)   arreter ;;
+  tunnel) tunnel ;;
+  log)    exec sudo tail -n 50 -f "$D/console.log" ;;
+  ssh)    shift; exec ssh "${SSH_OPTS[@]}" -t admin@127.0.0.1 "$@" ;;
+  reset)
+    read -rp "$T_DVM_REINIT_CONFIRMER" rep
+    [ "$rep" = "$T_DVM_OUI" ] || { echo "$T_ANNULER"; exit 1; }
+    sudo touch "$D/a-reinitialiser" && echo "$T_DVM_REINIT_FAIT" ;;
+  status|etat|"") statut "${2:-}" ;;
+  --court) statut --court ;;
+  *) echo "docker-vm [status|log|ssh|reset]"; exit 1 ;;
+esac

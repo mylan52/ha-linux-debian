@@ -29,5 +29,18 @@ configuration:
   capteurs:
     name: Capteurs dans Home Assistant
     description: Publie l'utilisation du processeur, de la mémoire et l'état des onglets.
-network:
-  22/tcp: Port SSH de la Debian (ssh utilisateur@adresse-de-home-assistant -p 2222)
+  docker:
+    name: Docker (machine virtuelle isolée)
+    description: Lance Docker dans une petite machine virtuelle séparée, avec son propre noyau. Vos conteneurs ne peuvent ni voir ni toucher Home Assistant. Le premier démarrage télécharge Debian et installe Docker (quelques minutes).
+  docker_memoire:
+    name: "Docker : mémoire (Mo)"
+    description: Mémoire réservée à la machine virtuelle Docker.
+  docker_processeurs:
+    name: "Docker : cœurs"
+    description: Nombre de cœurs du processeur donnés à la machine virtuelle Docker.
+  docker_disque:
+    name: "Docker : disque (Go)"
+    description: Taille maximale du disque des conteneurs et images. Seul l'espace réellement utilisé est occupé. Le disque peut grandir mais pas rétrécir.
+  docker_ports:
+    name: "Docker : ports ouverts sur le réseau"
+    description: "Ports joignables depuis votre réseau local : 8080 (même port) ou 8081:80 (port de Home Assistant : port de la machine virtuelle). Tous les autres ports restent fermés."

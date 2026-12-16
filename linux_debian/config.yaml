@@ -1,5 +1,5 @@
 name: "Linux Debian"
-version: "1.7.0"
+version: "1.8.0"
 slug: "linux_debian"
 description: "A full, persistent Debian 12 next to Home Assistant: tabbed terminal, VS Code, SSH, sudo, apt, git, Python, Node.js, with access to the Home Assistant configuration and API."
 url: "https://github.com/mylan52/ha-linux-debian"
@@ -13,10 +13,14 @@ panel_icon: "mdi:debian"
 panel_title: "Debian"
 startup: services
 boot: auto
-ports:
-  22/tcp: 2222
-ports_description:
-  22/tcp: "Debian SSH (ssh user@<Home Assistant address> -p 2222)"
+# Network of the machine: the ports chosen for Docker are reachable from the home network.
+# SSH listens on 2222; the terminal and the editor only listen on local sockets.
+host_network: true
+# Hardware virtualization, for the isolated Docker virtual machine
+devices:
+  - /dev/kvm
+# Time to shut the Docker virtual machine down cleanly
+timeout: 60
 map:
   - homeassistant_config:rw
   - share:rw
@@ -38,6 +42,8 @@ backup_exclude:
   - ".npm"
   - ".local/share/code-server/logs"
   - ".local/share/code-server/CachedExtensionVSIXs"
+  - "docker-vm/disque.qcow2"
+  - "docker-vm/base"
 # Commands sent by automations (action hassio.addon_stdin)
 stdin: true
 options:
@@ -51,6 +57,11 @@ options:
   notification_apres_secondes: 60
   service_notification: ""
   capteurs: true
+  docker: false
+  docker_memoire: 1024
+  docker_processeurs: 1
+  docker_disque: 15
+  docker_ports: []
 schema:
   utilisateur: "match(^[a-z_][a-z0-9_-]{0,30}$)"
   mot_de_passe: "password?"
@@ -64,3 +75,9 @@ schema:
   notification_apres_secondes: "int(10,86400)"
   service_notification: "str?"
   capteurs: "bool"
+  docker: "bool"
+  docker_memoire: "int(512,8192)"
+  docker_processeurs: "int(1,8)"
+  docker_disque: "int(5,500)"
+  docker_ports:
+    - "match(^[0-9]{2,5}(:[0-9]{1,5})?$)"
