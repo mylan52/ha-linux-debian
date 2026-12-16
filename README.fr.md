@@ -98,19 +98,19 @@ Avant de démarrer l'application, ouvrez son onglet **Configuration**.
 
 | Option | À quoi ça sert | Conseil |
 |---|---|---|
-| **Nom d'utilisateur** | votre compte Linux dans la Debian | votre prénom en minuscules, par exemple `marie` |
+| **Nom d'utilisateur** | votre compte Linux dans la Debian | votre prénom en minuscules, par exemple marie |
 | **Mot de passe SSH** | pour vous connecter en SSH depuis votre ordinateur | facultatif si vous ajoutez une clé SSH |
-| **Clés SSH autorisées** | vos clés publiques (contenu de `id_ed25519.pub`) | la méthode la plus sûre |
-| **Paquets à installer** | paquets `apt` installés à chaque démarrage | rarement utile : `sudo apt install` est déjà conservé |
+| **Clés SSH autorisées** | vos clés publiques (contenu de id_ed25519.pub) | la méthode la plus sûre |
+| **Paquets à installer** | paquets apt installés à chaque démarrage | rarement utile : sudo apt install est déjà conservé |
 | **Fuseau horaire** | l'heure de la Debian | laissez vide pour utiliser celui de Home Assistant |
 | **Langue** | langue du terminal, de l'éditeur et des menus | laissez vide pour utiliser celle de Home Assistant |
 | **Éditeur de code (VS Code)** | ajoute l'onglet « Éditeur de code » | à couper sur une machine avec peu de mémoire |
 | **Notifier les commandes de plus de (secondes)** | durée à partir de laquelle vous êtes prévenu de la fin d'une commande | 60 par défaut |
-| **Service de notification** | en plus de la notification de Home Assistant, prévient votre téléphone | par exemple `notify.mobile_app_mon_telephone` |
+| **Service de notification** | en plus de la notification de Home Assistant, prévient votre téléphone | par exemple notify.mobile_app_mon_telephone |
 | **Capteurs dans Home Assistant** | crée des capteurs (processeur, mémoire, onglets…) | |
 | **Docker (machine virtuelle isolée)** | active Docker (voir [Aller plus loin](#6-aller-plus-loin)) | désactivé par défaut |
 | **Docker : mémoire, cœurs, disque** | ressources de la machine virtuelle Docker | 1 Go, 1 cœur et 15 Go par défaut |
-| **Docker : ports ouverts sur le réseau** | ports de vos conteneurs joignables depuis votre réseau local | `8080`, ou `8081:80` pour le port 8081 → port 80 |
+| **Docker : ports ouverts sur le réseau** | ports de vos conteneurs joignables depuis votre réseau local | 8080, ou 8081:80 pour le port 8081 → port 80 |
 
 > 🔒 Si vous n'utilisez que le terminal de la barre latérale, pas besoin de mot de passe ni de clé : l'accès passe par votre connexion à Home Assistant.
 > Le mot de passe ou la clé ne servent que pour le SSH.
@@ -141,12 +141,12 @@ project domotique        # crée et ouvre l'onglet « domotique » dans ~/projec
 
 | Pour… | Faites… |
 |---|---|
-| ouvrir un projet (ou y revenir) | `project <nom>` (ou `projet <nom>`) ; `project` seul liste vos projets |
-| changer d'onglet | clic sur l'onglet, ou `Alt+1` … `Alt+9` |
-| nouvel onglet | clic sur **+**, ou `Alt+t` |
-| renommer l'onglet | `Alt+r` |
-| fermer l'onglet | `Alt+w`, ou `exit` |
-| partager l'écran | `Alt+v` (côte à côte) ou `Alt+h` (haut / bas) |
+| ouvrir un projet (ou y revenir) | **project** *nom* (ou **projet** *nom*) ; **project** seul liste vos projets |
+| changer d'onglet | clic sur l'onglet, ou <kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>Alt</kbd>+<kbd>9</kbd> |
+| nouvel onglet | clic sur **+**, ou <kbd>Alt</kbd>+<kbd>t</kbd> |
+| renommer l'onglet | <kbd>Alt</kbd>+<kbd>r</kbd> |
+| fermer l'onglet | <kbd>Alt</kbd>+<kbd>w</kbd>, ou tapez exit |
+| partager l'écran | <kbd>Alt</kbd>+<kbd>v</kbd> (côte à côte) ou <kbd>Alt</kbd>+<kbd>h</kbd> (haut / bas) |
 | tous les choix | double-clic sur un onglet |
 
 ![Menu d'un onglet](images/fr/menu-onglet.png)
@@ -253,12 +253,12 @@ La documentation complète se trouve aussi dans l'onglet **Documentation** de l'
 | Problème | Solution |
 |---|---|
 | L'installation semble bloquée | Elle prend de 5 à 15 minutes. Suivez-la dans **Paramètres › Système › Journaux**, en choisissant « Supervisor ». |
-| Le terminal affiche `[detached]` | Le terminal a été ouvert sur un autre appareil ou un autre onglet du navigateur. Rechargez la page pour le reprendre. |
-| L'éditeur de code n'est pas dans votre langue | Rechargez la page de l'éditeur (`F5`). Les langues sans pack de langue officiel de VS Code restent en anglais. |
-| `su` refuse le mot de passe | C'est normal : utilisez `sudo commande`, ou `sudo -i` pour devenir root. |
-| `systemctl` ne marche pas | Il n'y a pas de systemd dans une application Home Assistant : utilisez `~/startup.sh` ou `crontab` (voir plus haut). |
-| `docker` indique que Docker est désactivé ou en démarrage | Activez l'option **Docker** et redémarrez l'application ; au premier démarrage, patientez quelques minutes (`docker-vm` affiche l'avancement). |
-| Une interface graphique | Ce n'est pas possible dans une application Home Assistant. |
+| Le terminal affiche « detached » | Le terminal a été ouvert sur un autre appareil ou un autre onglet du navigateur. Rechargez la page pour le reprendre. |
+| L'éditeur de code n'est pas dans votre langue | Rechargez la page de l'éditeur (touche F5). Les langues sans pack de langue officiel de VS Code restent en anglais. |
+| La commande su refuse le mot de passe | C'est normal : tapez sudo devant votre commande, ou sudo -i pour devenir root. |
+| La commande systemctl ne marche pas | Il n'y a pas de systemd dans une application Home Assistant : utilisez plutôt le fichier startup.sh ou crontab (voir plus haut). |
+| Docker indique qu'il est désactivé ou en démarrage | Activez l'option **Docker** et redémarrez l'application. Au premier démarrage, patientez quelques minutes : la commande docker-vm affiche l'avancement. |
+| Vous avez besoin d'une interface graphique | Ce n'est pas possible dans une application Home Assistant. |
 | Un autre problème | Ouvrez un ticket dans l'onglet [Issues](https://github.com/mylan52/ha-linux-debian/issues), avec le journal de l'application (onglet **Journal**). |
 
 > ⚠️ **Sécurité** : cette application a un accès étendu à Home Assistant (configuration en écriture, API).

@@ -98,19 +98,19 @@ Before starting the app, open its **Configuration** tab.
 
 | Option | What it does | Tip |
 |---|---|---|
-| **Username** | your Linux account in Debian | your first name in lowercase, e.g. `alex` |
+| **Username** | your Linux account in Debian | your first name in lowercase, e.g. alex |
 | **SSH password** | to log in over SSH from your computer | optional if you add an SSH key |
-| **Authorized SSH keys** | your public keys (content of `id_ed25519.pub`) | the safest way |
-| **Packages to install** | `apt` packages installed at every start | rarely needed: `sudo apt install` is already kept |
+| **Authorized SSH keys** | your public keys (content of id_ed25519.pub) | the safest way |
+| **Packages to install** | apt packages installed at every start | rarely needed: sudo apt install is already kept |
 | **Time zone** | the time of Debian | leave empty to use the one of Home Assistant |
 | **Language** | language of the terminal, the editor and the menus | leave empty to use the one of Home Assistant |
 | **Code editor (VS Code)** | adds the "Code editor" tab | turn it off on a machine with little memory |
 | **Notify commands longer than (seconds)** | from which duration you are told that a command has finished | 60 by default |
-| **Notification service** | also notifies your phone, on top of the Home Assistant notification | e.g. `notify.mobile_app_my_phone` |
+| **Notification service** | also notifies your phone, on top of the Home Assistant notification | e.g. notify.mobile_app_my_phone |
 | **Sensors in Home Assistant** | creates sensors (CPU, memory, tabs…) | |
 | **Docker (isolated virtual machine)** | turns Docker on (see [Going further](#6-going-further)) | off by default |
 | **Docker: memory, cores, disk** | resources of the Docker virtual machine | 1 GB, 1 core and 15 GB by default |
-| **Docker: ports open on the network** | ports of your containers reachable from your home network | `8080`, or `8081:80` for port 8081 → port 80 |
+| **Docker: ports open on the network** | ports of your containers reachable from your home network | 8080, or 8081:80 for port 8081 → port 80 |
 
 > 🔒 If you only use the terminal in the sidebar, you need neither a password nor a key: access goes through your Home Assistant login.
 > The password or the key are only used for SSH.
@@ -141,12 +141,12 @@ project home             # creates and opens the "home" tab in ~/projects/home
 
 | To… | Do… |
 |---|---|
-| open a project (or go back to it) | `project <name>`; `project` alone lists your projects |
-| switch tab | click the tab, or `Alt+1` … `Alt+9` |
-| new tab | click **+**, or `Alt+t` |
-| rename the tab | `Alt+r` |
-| close the tab | `Alt+w`, or `exit` |
-| split the screen | `Alt+v` (side by side) or `Alt+h` (top / bottom) |
+| open a project (or go back to it) | **project** *name*; **project** alone lists your projects |
+| switch tab | click the tab, or <kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>Alt</kbd>+<kbd>9</kbd> |
+| new tab | click **+**, or <kbd>Alt</kbd>+<kbd>t</kbd> |
+| rename the tab | <kbd>Alt</kbd>+<kbd>r</kbd> |
+| close the tab | <kbd>Alt</kbd>+<kbd>w</kbd>, or type exit |
+| split the screen | <kbd>Alt</kbd>+<kbd>v</kbd> (side by side) or <kbd>Alt</kbd>+<kbd>h</kbd> (top / bottom) |
 | every option | double-click a tab |
 
 ![Tab menu](images/en/tab-menu.png)
@@ -253,12 +253,12 @@ The full documentation is also in the **Documentation** tab of the app.
 | Problem | Solution |
 |---|---|
 | The installation seems stuck | It takes 5 to 15 minutes. Follow it in **Settings › System › Logs**, choosing "Supervisor". |
-| The terminal shows `[detached]` | The terminal was opened on another device or in another browser tab. Reload the page to take it back. |
-| The code editor is not in your language | Reload the editor page (`F5`). Languages without an official VS Code language pack stay in English. |
-| `su` refuses the password | This is normal: use `sudo command`, or `sudo -i` to become root. |
-| `systemctl` does not work | There is no systemd in a Home Assistant app: use `~/startup.sh` or `crontab` (see above). |
-| `docker` says that Docker is turned off or starting | Turn on the **Docker** option and restart the app; at the first start, wait a few minutes (`docker-vm` shows the progress). |
-| A graphical interface | Not possible inside a Home Assistant app. |
+| The terminal shows "detached" | The terminal was opened on another device or in another browser tab. Reload the page to take it back. |
+| The code editor is not in your language | Reload the editor page (F5 key). Languages without an official VS Code language pack stay in English. |
+| The su command refuses the password | This is normal: type sudo before your command, or sudo -i to become root. |
+| The systemctl command does not work | There is no systemd in a Home Assistant app: use the startup.sh file or crontab instead (see above). |
+| Docker says that it is turned off or starting | Turn on the **Docker** option and restart the app. At the first start, wait a few minutes: the docker-vm command shows the progress. |
+| You need a graphical interface | Not possible inside a Home Assistant app. |
 | Something else | Open an issue in the [Issues](https://github.com/mylan52/ha-linux-debian/issues) tab, with the log of the app (**Log** tab). |
 
 > ⚠️ **Security**: this app has wide access to Home Assistant (configuration in write mode, API).
