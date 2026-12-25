@@ -271,3 +271,9 @@ checking its checksum, each under its own licence:
 Debian 12 and its packages, [ttyd](https://github.com/tsl0922/ttyd) (MIT), [code-server](https://github.com/coder/code-server) (MIT),
 [Node.js](https://nodejs.org) (MIT), [QEMU](https://www.qemu.org) (GPL-2.0), [Docker](https://www.docker.com) (Apache-2.0, in the virtual machine and its client), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) and [GitHub CLI](https://github.com/cli/cli) (MIT).
 Details are in the [documentation](linux_debian/DOCS.md#third-party-software).
+
+## License
+
+This repository is licensed under the **PolyForm Noncommercial License 1.0.0**. Use, modification and redistribution are permitted only under the conditions of that license. Commercial use is not granted. See [LICENSE](LICENSE) or https://polyformproject.org/licenses/noncommercial/1.0.0.
+
+Copyright (c) 2026 mylan52.
