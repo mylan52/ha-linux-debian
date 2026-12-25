@@ -271,3 +271,9 @@ en vérifiant leur empreinte, les logiciels suivants, chacun sous sa propre lice
 Debian 12 et ses paquets, [ttyd](https://github.com/tsl0922/ttyd) (MIT), [code-server](https://github.com/coder/code-server) (MIT),
 [Node.js](https://nodejs.org) (MIT), [QEMU](https://www.qemu.org) (GPL-2.0), [Docker](https://www.docker.com) (Apache-2.0, dans la machine virtuelle et son client), [uv](https://github.com/astral-sh/uv) (MIT / Apache-2.0) et [GitHub CLI](https://github.com/cli/cli) (MIT).
 Le détail est dans la [documentation](linux_debian/DOCS.fr.md#logiciels-tiers).
+
+## Licence
+
+Ce dépôt est distribué sous la **licence PolyForm Noncommercial 1.0.0**. L'utilisation, la modification et la redistribution sont autorisées uniquement dans les conditions prévues par cette licence. L'utilisation commerciale n'est pas accordée. Consulter [LICENSE](LICENSE) ou https://polyformproject.org/licenses/noncommercial/1.0.0.
+
+Copyright (c) 2026 mylan52.
